@@ -18,30 +18,6 @@
  status('dStatus',ins.error?'Application save failed: '+ins.error.message:'Application submitted. Your documents are stored privately. Wait for admin approval before going online.',!!ins.error);
  });
  listen('adminLogin','submit',async e=>{e.preventDefault();const {error}=await db.auth.signInWithPassword({email:v('aEmail'),password:$('aPassword').value});if(error){status('aStatus',error.message,true);return;}await loadAdmin();});
- listen('adminDirectResetToggle','click',()=>{ $('adminDirectResetPanel')?.classList.toggle('hidden'); });
- listen('adminDirectResetForm','submit',async e=>{
-  e.preventDefault();
-  const token=$('adminDirectResetToken').value;
-  const password=$('adminDirectNewPassword').value;
-  const confirm=$('adminDirectConfirmPassword').value;
-  if(!token){status('aStatus','Enter your one-time reset token.',true);return;}
-  if(password.length<12||password.length>128){status('aStatus','Use a password between 12 and 128 characters.',true);return;}
-  if(password!==confirm){status('aStatus','Passwords do not match.',true);return;}
-  const submit=e.submitter;
-  if(submit)submit.disabled=true;
-  status('aStatus','Submitting one-time password reset…');
-  const {data,error}=await db.functions.invoke('quick-function',{body:{token,password}});
-  if(submit)submit.disabled=false;
-  if(error){status('aStatus','Reset failed: '+error.message+'. Do not retry repeatedly; check the function logs first.',true);return;}
-  if(!data?.success){status('aStatus',data?.error||'Password reset was not confirmed.',true);return;}
-  $('adminDirectResetToken').value='';
-  $('adminDirectNewPassword').value='';
-  $('adminDirectConfirmPassword').value='';
-  $('adminDirectResetPanel').classList.add('hidden');
-  $('adminLoginPanel').classList.remove('hidden');
-  $('aPassword').value='';
-  status('aStatus','Admin password updated. Sign in using your new password.');
- });
  listen('adminForgot','click',async()=>{const email=v('aEmail');if(!email){status('aStatus','Enter your admin email first.',true);return;}const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});status('aStatus',error?.message||'Recovery email sent if the account exists. Open the newest email to set a new password.',!!error);});
  listen('adminResetForm','submit',async e=>{e.preventDefault();const password=$('adminNewPassword').value,confirm=$('adminConfirmPassword').value;if(password.length<8){status('aStatus','Use at least 8 characters.',true);return;}if(password!==confirm){status('aStatus','Passwords do not match.',true);return;}const {error}=await db.auth.updateUser({password});if(error){status('aStatus',error.message,true);return;}status('aStatus','Password updated. Sign in with your new password.');$('adminResetPanel').classList.add('hidden');$('adminLoginPanel').classList.remove('hidden');$('aPassword').value='';await db.auth.signOut();});
  db.auth.onAuthStateChange((event)=>{if(event==='PASSWORD_RECOVERY'){ $('adminLoginPanel')?.classList.add('hidden');$('adminArea')?.classList.add('hidden');$('adminResetPanel')?.classList.remove('hidden');status('aStatus','Choose a new password for the administrator account.');}});

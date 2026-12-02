@@ -1,0 +1,86 @@
+(() => {
+'use strict';
+const cfg=window.R2RIDE_CONFIG;
+if(!cfg||!window.supabase){document.getElementById('status').textContent='Supabase configuration did not load.';return;}
+const db=window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_PUBLISHABLE_KEY);
+const $=id=>document.getElementById(id);
+const status=(message,bad=false)=>{const e=$('status');e.textContent=message;e.className=bad?'danger':'';};
+const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let currentUser=null, adminProfile=null, cache={drivers:[],rides:[],profiles:[],fares:[],payments:[],settings:[]};
+const money=n=>'NPR '+Number(n||0).toLocaleString('en-IN',{maximumFractionDigits:2});
+const date=v=>v?new Date(v).toLocaleString():'—';
+function show(id,on){$(id).classList.toggle('hidden',!on);}
+function table(headers,rows){return '<div class="tablewrap"><table><thead><tr>'+headers.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+(rows.length?rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join(''):'<tr><td colspan="'+headers.length+'">No records yet.</td></tr>')+'</tbody></table></div>';}
+async function verifyAdmin(){
+ const {data,error}=await db.auth.getUser();if(error||!data.user)return false;
+ currentUser=data.user;
+ const q=await db.from('profiles').select('id,email,full_name,role').eq('id',currentUser.id).maybeSingle();
+ if(q.error){status('Could not verify admin profile: '+q.error.message,true);return false;}
+ if(q.data?.role!=='admin'){status('Access denied. This account does not have the administrator role.',true);await db.auth.signOut();return false;}
+ adminProfile=q.data;return true;
+}
+async function login(e){e.preventDefault();status('Signing in…');const {error}=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error){status(error.message,true);return;}await start();}
+async function forgot(){const email=$('email').value.trim();if(!email){status('Enter your admin email first.',true);return;}const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});status(error?error.message:'If the account exists, a recovery email has been sent. Use the newest email.',!!error);}
+async function reset(e){e.preventDefault();const p=$('newPassword').value;if(p!==$('confirmPassword').value){status('Passwords do not match.',true);return;}const {error}=await db.auth.updateUser({password:p});if(error){status(error.message,true);return;}await db.auth.signOut();show('resetPanel',false);show('loginPanel',true);status('Password updated. Sign in with your new password.');}
+async function start(){if(!await verifyAdmin())return;show('loginPanel',false);show('resetPanel',false);show('dashboard',true);$('adminIdentity').textContent='Signed in: '+(adminProfile.email||adminProfile.full_name);await loadAll();}
+async function loadAll(){status('Loading live dashboard data…');
+ const results=await Promise.all([
+ db.from('profiles').select('id,full_name,email,phone,role,created_at').order('created_at',{ascending:false}).limit(500),
+ db.from('driver_details').select('user_id,vehicle_type,vehicle_make,vehicle_model,plate_number,license_number,license_document_path,vehicle_document_path,verification_status,is_online,created_at').order('created_at',{ascending:false}).limit(500),
+ db.from('rides').select('*').order('requested_at',{ascending:false}).limit(500),
+ db.from('fare_rules').select('*').order('vehicle_type'),
+ db.from('ride_payments').select('*').order('created_at',{ascending:false}).limit(500),
+ db.from('app_settings').select('*').order('setting_key')
+ ]);
+ const [profiles,drivers,rides,fares,payments,settings]=results;
+ const errors=[profiles,drivers,rides,fares,payments,settings].filter(x=>x.error).map(x=>x.error.message);
+ cache={profiles:profiles.data||[],drivers:drivers.data||[],rides:rides.data||[],fares:fares.data||[],payments:payments.data||[],settings:settings.data||[]};
+ if(errors.length)status('Some sections could not load: '+errors.join(' | '),true);else status('Dashboard updated from Supabase.');
+ renderAll();
+}
+function renderAll(){
+ const passengers=cache.profiles.filter(p=>p.role==='passenger').length;
+ $('statPassengers').textContent=passengers;
+ $('statDrivers').textContent=cache.drivers.length;
+ $('statPending').textContent=cache.drivers.filter(d=>d.verification_status==='pending').length;
+ $('statRides').textContent=cache.rides.length;
+ $('statCompleted').textContent=cache.rides.filter(r=>r.status==='completed').length;
+ $('statRevenue').textContent=money(cache.payments.filter(p=>p.payment_status==='paid').reduce((s,p)=>s+Number(p.amount_npr||0),0));
+ renderDrivers();renderRides();renderAccounts();renderFares();renderPayments();renderReports();renderSettings();renderRecent();
+}
+function renderDrivers(){
+ $('driversList').innerHTML=cache.drivers.length?cache.drivers.map(d=>'<article class="item"><strong>'+esc(d.vehicle_type)+' · '+esc(d.plate_number)+'</strong><p>'+esc([d.vehicle_make,d.vehicle_model].filter(Boolean).join(' '))+' · '+esc(d.license_number)+'</p><p>Status: <strong>'+esc(d.verification_status)+'</strong> · '+(d.is_online?'Online':'Offline')+' · Applied '+date(d.created_at)+'</p><button class="action" data-doc="'+esc(d.license_document_path||'')+'">View licence</button> <button class="action" data-doc="'+esc(d.vehicle_document_path||'')+'">View vehicle document</button><div><button class="primary" data-driver="'+esc(d.user_id)+'" data-state="approved">Approve</button><button class="action" data-driver="'+esc(d.user_id)+'" data-state="rejected">Reject</button><button class="action" data-driver="'+esc(d.user_id)+'" data-state="suspended">Suspend</button></div></article>').join(''):'<p>No driver applications have been submitted yet.</p>';
+ $('driversList').querySelectorAll('[data-driver]').forEach(b=>b.addEventListener('click',()=>setDriverStatus(b.dataset.driver,b.dataset.state)));
+ $('driversList').querySelectorAll('[data-doc]').forEach(b=>b.addEventListener('click',()=>openDocument(b.dataset.doc)));
+}
+async function setDriverStatus(id,state){if(!confirm('Set this driver to '+state+'?'))return;const {error}=await db.from('driver_details').update({verification_status:state}).eq('user_id',id);if(error){status('Could not update driver: '+error.message,true);return;}status('Driver status updated.');await loadAll();}
+async function openDocument(path){if(!path){status('No document uploaded for this field.',true);return;}const {data,error}=await db.storage.from('driver-private').createSignedUrl(path,60);if(error){status('Could not open document: '+error.message,true);return;}window.open(data.signedUrl,'_blank','noopener');}
+function renderRides(){
+ const rows=cache.rides.map(r=>[esc(r.id),esc(r.status),esc(r.pickup_text),esc(r.destination_text||'—'),esc(r.passenger_id),esc(r.assigned_driver_id||'—'),date(r.requested_at)]);
+ $('ridesList').innerHTML=table(['Ride ID','Status','Pickup','Destination','Passenger ID','Driver ID','Requested'],rows);
+}
+function renderAccounts(){
+ $('accountsList').innerHTML=table(['Name','Email','Phone','Role','Created'],cache.profiles.map(p=>[esc(p.full_name),esc(p.email),esc(p.phone||'—'),esc(p.role),date(p.created_at)]));
+}
+function renderFares(){
+ $('fareList').innerHTML=cache.fares.length?cache.fares.map(f=>'<form class="item fareForm" data-vehicle="'+esc(f.vehicle_type)+'"><h3>'+esc(f.vehicle_type.replace('_',' ').toUpperCase())+'</h3><div class="two"><div class="field"><label>Base fare (NPR)</label><input name="base" type="number" min="0" step="0.01" value="'+esc(f.base_fare_npr)+'" required></div><div class="field"><label>Per kilometre (NPR)</label><input name="km" type="number" min="0" step="0.01" value="'+esc(f.per_km_fare_npr)+'" required></div><div class="field"><label>Commission (%)</label><input name="commission" type="number" min="0" max="100" step="0.01" value="'+esc(f.commission_percent)+'" required></div><div class="field"><label>Active</label><select name="active"><option value="true" '+(f.is_active?'selected':'')+'>Yes</option><option value="false" '+(!f.is_active?'selected':'')+'>No</option></select></div></div><button class="primary">Save '+esc(f.vehicle_type)+' rule</button></form>').join(''):'<p>Fare rule table is not accessible. Check Data API grants and RLS.</p>';
+ $('fareList').querySelectorAll('.fareForm').forEach(form=>form.addEventListener('submit',saveFare));
+}
+async function saveFare(e){e.preventDefault();const f=e.currentTarget,fd=new FormData(f),vehicle=f.dataset.vehicle;const values={base_fare_npr:Number(fd.get('base')),per_km_fare_npr:Number(fd.get('km')),commission_percent:Number(fd.get('commission')),is_active:fd.get('active')==='true',updated_at:new Date().toISOString(),updated_by:currentUser.id};const {error}=await db.from('fare_rules').update(values).eq('vehicle_type',vehicle);if(error){status('Fare rule save failed: '+error.message,true);return;}status(vehicle+' fare rule saved.');await loadAll();}
+function renderPayments(){
+ $('paymentsList').innerHTML='<form id="paymentForm" class="two"><div class="field"><label>Ride ID</label><select id="paymentRide" required><option value="">Choose completed ride</option>'+cache.rides.filter(r=>r.status==='completed').map(r=>'<option value="'+esc(r.id)+'">'+esc(r.id)+'</option>').join('')+'</select></div><div class="field"><label>Amount (NPR)</label><input id="paymentAmount" type="number" min="0" step="0.01" required></div><div class="field"><label>Method</label><select id="paymentMethod"><option value="cash">Cash</option><option value="online">Online</option></select></div><div class="field"><label>Status</label><select id="paymentStatus"><option value="pending">Pending</option><option value="paid">Paid</option><option value="failed">Failed</option><option value="refunded">Refunded</option></select></div><button class="primary">Record payment</button></form>'+table(['Ride ID','Amount','Method','Status','Date'],cache.payments.map(p=>[esc(p.ride_id),money(p.amount_npr),esc(p.payment_method),esc(p.payment_status),date(p.created_at)]));
+ $('paymentForm').addEventListener('submit',savePayment);
+}
+async function savePayment(e){e.preventDefault();const ride=$('paymentRide').value;if(!ride)return;const row={ride_id:ride,amount_npr:Number($('paymentAmount').value),payment_method:$('paymentMethod').value,payment_status:$('paymentStatus').value,recorded_by:currentUser.id};const {error}=await db.from('ride_payments').insert(row);if(error){status('Payment record not saved: '+error.message,true);return;}status('Payment record saved.');await loadAll();}
+function renderReports(){
+ const total=cache.rides.length,completed=cache.rides.filter(r=>r.status==='completed').length,cancelled=cache.rides.filter(r=>r.status==='cancelled').length,paid=cache.payments.filter(p=>p.payment_status==='paid').reduce((s,p)=>s+Number(p.amount_npr||0),0),pending=cache.drivers.filter(d=>d.verification_status==='pending').length;
+ $('reportsContent').innerHTML='<div class="grid"><div class="stat">Completion rate<strong>'+(total?Math.round(completed/total*100):0)+'%</strong></div><div class="stat">Cancelled rides<strong>'+cancelled+'</strong></div><div class="stat">Pending drivers<strong>'+pending+'</strong></div><div class="stat">Recorded paid total<strong>'+money(paid)+'</strong></div></div><p class="muted">Reports are calculated from available records. No records currently means no historical revenue or ride activity is available to report.</p>';
+}
+function renderSettings(){const s=Object.fromEntries(cache.settings.map(x=>[x.setting_key,x.setting_value]));$('commission').value=Number(s.platform_commission_percent??0);$('currency').value=String(s.currency??'NPR').replaceAll('"','');$('serviceEnabled').value=String(s.service_enabled??true);}
+async function renderRecent(){const lines=[...cache.rides.slice(0,5).map(r=>'Ride '+r.id+' · '+r.status+' · '+date(r.requested_at)),...cache.drivers.slice(0,5).map(d=>'Driver '+d.plate_number+' · '+d.verification_status+' · '+date(d.created_at))];$('recentActivity').innerHTML=lines.length?lines.map(x=>'<p>'+esc(x)+'</p>').join(''):'<p>No activity yet.</p>';}
+async function saveSettings(e){e.preventDefault();const values=[['platform_commission_percent',Number($('commission').value)],['currency','NPR'],['service_enabled',$('serviceEnabled').value==='true']];for(const [key,value] of values){const {error}=await db.from('app_settings').upsert({setting_key:key,setting_value:value,updated_at:new Date().toISOString(),updated_by:currentUser.id},{onConflict:'setting_key'});if(error){status('Could not save settings: '+error.message,true);return;}}status('Platform settings saved.');await loadAll();}
+document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.id==='tab-'+b.dataset.tab));}));
+$('loginForm').addEventListener('submit',login);$('forgot').addEventListener('click',forgot);$('resetForm').addEventListener('submit',reset);$('refresh').addEventListener('click',loadAll);$('settingsForm').addEventListener('submit',saveSettings);$('logout').addEventListener('click',async()=>{await db.auth.signOut();location.reload();});
+db.auth.onAuthStateChange((event)=>{if(event==='PASSWORD_RECOVERY'){show('loginPanel',false);show('dashboard',false);show('resetPanel',true);status('Enter and confirm your new password.');}});
+db.auth.getSession().then(async({data})=>{if(data.session)await start();});
+})();

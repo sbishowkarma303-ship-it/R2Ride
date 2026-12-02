@@ -4,6 +4,17 @@
  const $=id=>document.getElementById(id),v=id=>$(id)?.value?.trim()||'';
  const status=(id,msg,bad=false)=>{const e=$(id);if(e){e.textContent=msg;e.style.color=bad?'#ff9292':'#a9e6bd';}};
  const listen=(id,ev,fn)=>$(id)?.addEventListener(ev,fn);
+ function switchAuth(prefix,show){
+  const login=$(prefix+'LoginPanel'),register=$(prefix+'RegisterPanel');
+  if(!login||!register)return;
+  login.classList.toggle('hidden',show!=='login');
+  register.classList.toggle('hidden',show!=='register');
+ }
+ listen('pShowLogin','click',()=>switchAuth('p','login'));
+ listen('pShowRegister','click',()=>switchAuth('p','register'));
+ listen('dShowLogin','click',()=>switchAuth('d','login'));
+ listen('dShowRegister','click',()=>switchAuth('d','register'));
+
  let user=null,profile=null,activeRide=null,channel=null;
  async function current(){const {data}=await db.auth.getUser();user=data.user;if(user){const q=await db.from('profiles').select('id,full_name,phone,email,role').eq('id',user.id).maybeSingle();profile=q.data;}return user;}
  listen('pLogin','submit',async e=>{e.preventDefault();const {error}=await db.auth.signInWithPassword({email:v('pEmail'),password:$('pPassword').value});if(error)status('pStatus',error.message,true);else location.reload();});

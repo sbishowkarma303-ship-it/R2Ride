@@ -1,40 +1,7 @@
 <!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#08111b">
-  <meta name="description" content="R2Ride passenger portal">
-  <title>Passenger — R2Ride</title>
-  <link rel="stylesheet" href="styles.css">
-  <style>
-    .page { width: min(100%, 480px); margin: 0 auto; padding: 28px 20px 48px; }
-    .back { display: inline-block; margin-bottom: 28px; color: var(--muted); text-decoration: none; }
-    .panel { margin-top: 24px; padding: 22px; border: 1px solid #30485e; border-radius: 16px; background: rgba(20,38,56,.88); }
-    h1 { margin: 0; font-size: 34px; letter-spacing: -1px; }
-    .intro { color: var(--muted); margin-top: 8px; }
-    label { display: block; margin: 16px 0 7px; font-size: 14px; font-weight: 700; }
-    input { width: 100%; padding: 14px; border: 1px solid #40576b; border-radius: 10px; background: #08111b; color: var(--text); font: inherit; }
-    button { width: 100%; margin-top: 20px; padding: 15px; border: 0; border-radius: 10px; background: var(--orange); color: #101820; font: inherit; font-weight: 700; }
-    .note { margin-top: 16px; color: var(--muted); font-size: 13px; line-height: 1.5; }
-  </style>
-</head>
-<body>
-  <main class="page">
-    <a class="back" href="index.html">← Back to R2Ride</a>
-    <h1>Passenger</h1>
-    <p class="intro">Sign in to continue with R2Ride.</p>
-    <section class="panel" aria-labelledby="login-title">
-      <h2 id="login-title">Passenger login</h2>
-      <form>
-        <label for="email">Email address</label>
-        <input id="email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
-        <label for="password">Password</label>
-        <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required>
-        <button type="button" onclick="alert('Passenger sign-in will be enabled after secure Supabase authentication is connected.')">Continue</button>
-      </form>
-      <p class="note">This is the first page layout. Secure sign-in, account creation, location selection and ride booking will be connected after the backend is configured. No ride can be booked yet.</p>
-    </section>
-  </main>
-</body>
-</html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#08111b"><title>Passenger — R2Ride</title><link rel="stylesheet" href="styles.css"><style>
+.page{width:min(100% - 28px,620px);margin:28px auto}.panel{background:#142638;border:1px solid #30485e;border-radius:16px;padding:20px;margin:18px 0}label{display:block;margin:12px 0 6px}input,button{box-sizing:border-box;width:100%;padding:13px;border-radius:9px;font:inherit}input{background:#08111b;color:white;border:1px solid #40576b}button{margin-top:14px;border:0;background:#ff7417;color:#101820;font-weight:700}.muted{color:#a9b8c8}.hidden{display:none!important}.actions{display:flex;gap:10px}.actions button{flex:1}article{border-top:1px solid #40576b;padding:12px 0}
+</style></head><body><main class="page"><a href="index.html">← R2Ride</a><h1>Passenger</h1><p class="muted">Sign in or create your R2Ride account.</p>
+<section class="panel" id="authPanel"><h2>Login</h2><form id="pLogin"><label>Email</label><input id="pEmail" type="email" required autocomplete="email"><label>Password</label><input id="pPassword" type="password" required autocomplete="current-password"><button>Sign in</button></form><hr><h2>Create account</h2><form id="pRegister"><label>Full name</label><input id="pName" required><label>Phone number</label><input id="pPhone" type="tel" required placeholder="+977"><label>Email</label><input id="pRegEmail" type="email" required><label>Password (minimum 8 characters)</label><input id="pRegPassword" type="password" minlength="8" required><button>Create passenger account</button></form><button type="button" id="pForgot">Forgot password</button></section>
+<section class="panel hidden" id="passengerArea"><p id="signedInAs"></p><button id="logout">Log out</button><h2>Request a ride</h2><form id="bookRide"><label>Pickup location</label><input id="pickup" required placeholder="Enter pickup location"><label>Destination (optional)</label><input id="destination" placeholder="Enter destination"><button>Request ride</button></form><h2>Your rides</h2><div id="rideList"></div><section id="contactArea" class="hidden"><h3>Driver contact</h3><p id="contactName"></p><div class="actions"><button id="callContact">Call driver</button><button id="toggleChat">Message driver</button></div><div id="chatArea" class="hidden"><div id="messages"></div><form id="sendMessage"><input id="messageText" maxlength="2000" placeholder="Write a message" required><button>Send</button></form></div></section></section><p id="pStatus" class="muted" role="status"></p></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-config.js"></script><script src="app.js"></script></body></html>

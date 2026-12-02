@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#08111b">
+  <meta name="description" content="R2Ride driver portal">
+  <title>Driver — R2Ride</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    .page { width: min(100%, 480px); margin: 0 auto; padding: 28px 20px 48px; }
+    .back { display: inline-block; margin-bottom: 28px; color: var(--muted); text-decoration: none; }
+    .panel { margin-top: 24px; padding: 22px; border: 1px solid #30485e; border-radius: 16px; background: rgba(20,38,56,.88); }
+    h1 { margin: 0; font-size: 34px; letter-spacing: -1px; }
+    .intro { color: var(--muted); margin-top: 8px; }
+    label { display: block; margin: 16px 0 7px; font-size: 14px; font-weight: 700; }
+    input, select { width: 100%; padding: 14px; border: 1px solid #40576b; border-radius: 10px; background: #08111b; color: var(--text); font: inherit; }
+    button { width: 100%; margin-top: 20px; padding: 15px; border: 0; border-radius: 10px; background: var(--orange); color: #101820; font: inherit; font-weight: 700; }
+    .note { margin-top: 16px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <a class="back" href="index.html">← Back to R2Ride</a>
+    <h1>Driver</h1>
+    <p class="intro">Sign in to access your driver account.</p>
+    <section class="panel" aria-labelledby="login-title">
+      <h2 id="login-title">Driver login</h2>
+      <form>
+        <label for="email">Email address</label>
+        <input id="email" name="email" type="email" autocomplete="username" placeholder="you@example.com" required>
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required>
+        <button type="button" onclick="alert('Driver sign-in will be enabled after secure Supabase authentication is connected.')">Continue</button>
+      </form>
+      <p class="note">Driver verification, vehicle registration, online status and ride requests will be enabled after the secure Supabase backend is connected. Only approved drivers will be able to accept rides. No rides can be accepted yet.</p>
+    </section>
+  </main>
+</body>
+</html>

@@ -6,7 +6,7 @@ const db=window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_PUBLISHABLE_
 const $=id=>document.getElementById(id);
 const status=(message,bad=false)=>{const e=$('status');e.textContent=message;e.className=bad?'danger':'';};
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let currentUser=null, adminProfile=null, cache={drivers:[],rides:[],profiles:[],fares:[],payments:[],settings:[]};
+let currentUser=null, adminProfile=null, cache={drivers:[],rides:[],profiles:[],fares:[],payments:[],settings:[],sos:[]};
 const money=n=>'NPR '+Number(n||0).toLocaleString('en-IN',{maximumFractionDigits:2});
 const date=v=>v?new Date(v).toLocaleString():'—';
 function show(id,on){$(id).classList.toggle('hidden',!on);}
@@ -22,7 +22,7 @@ async function verifyAdmin(){
 async function login(e){e.preventDefault();status('Signing in…');const {error}=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error){status(error.message,true);return;}await start();}
 async function forgot(){const email=$('email').value.trim();if(!email){status('Enter your admin email first.',true);return;}const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});status(error?error.message:'If the account exists, a recovery email has been sent. Use the newest email.',!!error);}
 async function reset(e){e.preventDefault();const p=$('newPassword').value;if(p!==$('confirmPassword').value){status('Passwords do not match.',true);return;}const {error}=await db.auth.updateUser({password:p});if(error){status(error.message,true);return;}await db.auth.signOut();show('resetPanel',false);show('loginPanel',true);status('Password updated. Sign in with your new password.');}
-async function start(){if(!await verifyAdmin())return;show('loginPanel',false);show('resetPanel',false);show('dashboard',true);$('adminIdentity').textContent='Signed in: '+(adminProfile.email||adminProfile.full_name);await loadAll();}
+async function start(){if(!await verifyAdmin())return;show('loginPanel',false);show('resetPanel',false);show('dashboard',true);$('adminIdentity').textContent='Signed in: '+(adminProfile.email||adminProfile.full_name);await loadAll();if(!window.r2rideSosPoll)window.r2rideSosPoll=setInterval(loadAll,15000);}
 async function loadAll(){status('Loading live dashboard data…');
  const results=await Promise.all([
  db.from('profiles').select('id,full_name,email,phone,role,created_at').order('created_at',{ascending:false}).limit(500),
@@ -30,11 +30,11 @@ async function loadAll(){status('Loading live dashboard data…');
  db.from('rides').select('*').order('requested_at',{ascending:false}).limit(500),
  db.from('fare_rules').select('*').order('vehicle_type'),
  db.from('ride_payments').select('*').order('created_at',{ascending:false}).limit(500),
- db.from('app_settings').select('*').order('setting_key')
+ db.from('app_settings').select('*').order('setting_key'),\n db.from('passenger_sos_alerts').select('*').order('created_at',{ascending:false}).limit(100)
  ]);
- const [profiles,drivers,rides,fares,payments,settings]=results;
+ const [profiles,drivers,rides,fares,payments,settings,sos]=results;
  const errors=[profiles,drivers,rides,fares,payments,settings].filter(x=>x.error).map(x=>x.error.message);
- cache={profiles:profiles.data||[],drivers:drivers.data||[],rides:rides.data||[],fares:fares.data||[],payments:payments.data||[],settings:settings.data||[]};
+ cache={profiles:profiles.data||[],drivers:drivers.data||[],rides:rides.data||[],fares:fares.data||[],payments:payments.data||[],settings:settings.data||[],sos:sos.data||[]};
  if(errors.length)status('Some sections could not load: '+errors.join(' | '),true);else status('Dashboard updated from Supabase.');
  renderAll();
 }
@@ -46,8 +46,9 @@ function renderAll(){
  $('statRides').textContent=cache.rides.length;
  $('statCompleted').textContent=cache.rides.filter(r=>r.status==='completed').length;
  $('statRevenue').textContent=money(cache.payments.filter(p=>p.payment_status==='paid').reduce((s,p)=>s+Number(p.amount_npr||0),0));
- renderDrivers();renderRides();renderAccounts();renderFares();renderPayments();renderReports();renderSettings();renderRecent();
+ renderSosAlerts();renderDrivers();renderRides();renderAccounts();renderFares();renderPayments();renderReports();renderSettings();renderRecent();
 }
+function renderSosAlerts(){const box=$('sosAlerts');if(!box)return;box.replaceChildren();const open=cache.sos.filter(a=>a.status==='open');if(!open.length){box.textContent='No open emergency alerts.';return;}open.forEach(a=>{const p=cache.profiles.find(x=>x.id===a.passenger_id);const el=document.createElement('article');el.className='item';el.style.border='1px solid #d7193f';el.style.borderRadius='10px';el.style.padding='12px';el.style.margin='10px 0';const title=document.createElement('strong');title.textContent='SOS · '+(p?.full_name||'Passenger')+' · '+(p?.phone||'No phone saved');el.append(title);const detail=document.createElement('p');detail.textContent='Ride: '+a.ride_id+' · Driver: '+(a.assigned_driver_id||'Not assigned')+' · '+date(a.created_at);el.append(detail);if(a.latitude!=null&&a.longitude!=null){const loc=document.createElement('p');loc.textContent='Location: '+a.latitude+', '+a.longitude;el.append(loc);const link=document.createElement('a');link.href='https://www.google.com/maps?q='+encodeURIComponent(a.latitude+','+a.longitude);link.target='_blank';link.rel='noopener';link.textContent='Open passenger location';el.append(link);}box.append(el);});}
 function renderDrivers(){
  $('driversList').innerHTML=cache.drivers.length?cache.drivers.map(d=>'<article class="item"><strong>'+esc(d.vehicle_type)+' · '+esc(d.plate_number)+'</strong><p>'+esc([d.vehicle_make,d.vehicle_model].filter(Boolean).join(' '))+' · '+esc(d.license_number)+'</p><p>Status: <strong>'+esc(d.verification_status)+'</strong> · '+(d.is_online?'Online':'Offline')+' · Applied '+date(d.created_at)+'</p><button class="action" data-doc="'+esc(d.license_document_path||'')+'">View licence</button> <button class="action" data-doc="'+esc(d.vehicle_document_path||'')+'">View vehicle document</button><div><button class="primary" data-driver="'+esc(d.user_id)+'" data-state="approved">Approve</button><button class="action" data-driver="'+esc(d.user_id)+'" data-state="rejected">Reject</button><button class="action" data-driver="'+esc(d.user_id)+'" data-state="suspended">Suspend</button></div></article>').join(''):'<p>No driver applications have been submitted yet.</p>';
  $('driversList').querySelectorAll('[data-driver]').forEach(b=>b.addEventListener('click',()=>setDriverStatus(b.dataset.driver,b.dataset.state)));

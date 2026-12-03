@@ -30,10 +30,11 @@ async function loadAll(){status('Loading live dashboard data…');
  db.from('rides').select('*').order('requested_at',{ascending:false}).limit(500),
  db.from('fare_rules').select('*').order('vehicle_type'),
  db.from('ride_payments').select('*').order('created_at',{ascending:false}).limit(500),
- db.from('app_settings').select('*').order('setting_key'),\n db.from('passenger_sos_alerts').select('*').order('created_at',{ascending:false}).limit(100)
+ db.from('app_settings').select('*').order('setting_key'),
+ db.from('passenger_sos_alerts').select('*').order('created_at',{ascending:false}).limit(100)
  ]);
  const [profiles,drivers,rides,fares,payments,settings,sos]=results;
- const errors=[profiles,drivers,rides,fares,payments,settings].filter(x=>x.error).map(x=>x.error.message);
+ const errors=[profiles,drivers,rides,fares,payments,settings,sos].filter(x=>x.error).map(x=>x.error.message);
  cache={profiles:profiles.data||[],drivers:drivers.data||[],rides:rides.data||[],fares:fares.data||[],payments:payments.data||[],settings:settings.data||[],sos:sos.data||[]};
  if(errors.length)status('Some sections could not load: '+errors.join(' | '),true);else status('Dashboard updated from Supabase.');
  renderAll();

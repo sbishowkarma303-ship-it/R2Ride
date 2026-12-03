@@ -57,6 +57,8 @@
  async function loadDriver(){
   if(!await current())return;
   if(profile?.role!=='driver')return;
+  await loadDriverSosAlerts();
+  if(!window.r2rideDriverSosPoll)window.r2rideDriverSosPoll=setInterval(loadDriverSosAlerts,10000);
   $('driverAuth')?.classList.add('hidden');$('driverArea')?.classList.remove('hidden');
   $('driverWelcome').textContent='Welcome, '+profile.full_name;
   const d=await db.from('driver_details').select('verification_status,is_online').eq('user_id',user.id).maybeSingle();

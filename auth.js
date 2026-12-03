@@ -2,6 +2,7 @@
  const $=id=>document.getElementById(id);
  const say=(msg,bad=false)=>{const e=$('pStatus');if(e){e.textContent=msg;e.style.color=bad?'#ff9292':'#a9e6bd';}};
  function loadScript(src){return new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=src;s.onload=resolve;s.onerror=()=>reject(new Error('Could not load '+src));document.head.appendChild(s);});}
+ const goToDashboard=()=>window.location.assign(new URL('passenger.html',window.location.href).href);
  try{
   if(!window.supabase){try{await loadScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2');}catch(e){await loadScript('https://unpkg.com/@supabase/supabase-js@2');}}
   const cfg=window.R2RIDE_CONFIG;
@@ -29,11 +30,21 @@
     const {data,error}=await db.auth.signUp({email:$('pRegEmail').value.trim(),password:$('pRegPassword').value,options:{data:{full_name:$('pName').value.trim(),phone:$('pPhone').value.trim()}}});
     if(error)throw error;
     if(data.session&&data.user){
-      let prof=null;for(let i=0;i<5;i++){const q=await db.from('profiles').select('role').eq('id',data.user.id).maybeSingle();if(q.data){prof=q.data;break;}await new Promise(r=>setTimeout(r,500));}
-      if(prof?.role==='passenger'){say('Account created. Opening ride booking…');window.location.assign(new URL('book-ride.html',window.location.href).href);return;}
-      throw new Error('Account created, but the passenger profile is not ready yet. Please try signing in shortly.');
+      let prof=null,lastError=null;
+      for(let i=0;i<20;i++){
+        const q=await db.from('profiles').select('role').eq('id',data.user.id).maybeSingle();
+        if(q.error)lastError=q.error;
+        if(q.data){prof=q.data;break;}
+        await new Promise(r=>setTimeout(r,500));
+      }
+      if(prof?.role==='passenger'){
+        say('Account created successfully. Opening your passenger dashboard…');
+        goToDashboard();
+        return;
+      }
+      throw new Error(lastError?.message||'Your account was created, but the passenger profile is not ready yet. Please try signing in shortly.');
     }
-    say('Account created. Check your email and confirm your address, then sign in.');
+    say('Account created. Please confirm your email using the link we sent, then sign in to open your passenger dashboard.');
     if(btn)btn.disabled=false;
    }catch(err){say(err.message||'Registration failed. Please try again.',true);if(btn)btn.disabled=false;}
   });

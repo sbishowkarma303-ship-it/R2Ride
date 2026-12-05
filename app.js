@@ -62,8 +62,8 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
   const online=$('onlineState'),toggle=$('toggleOnline');
   if(online)online.textContent='Status: '+(d.data?.is_online?'Online':'Offline');
   if(toggle){toggle.disabled=!approved;toggle.textContent=d.data?.is_online?'Go offline':'Go online';toggle.onclick=async()=>{const {error}=await db.rpc('driver_set_online',{p_is_online:!d.data?.is_online});status('dStatus',error?.message||'Availability updated.',!!error);loadDriver();};}
-  const available=await db.rpc('driver_available_rides');
-  const queue=$('availableRides');if(queue){queue.replaceChildren();(available.data||[]).forEach(r=>{const el=document.createElement('article');const p=document.createElement('p');p.textContent=(r.vehicle_type==='car'?'Car':'Motorbike')+' request · '+r.pickup_text+' → '+(r.destination_text||'No destination');el.append(p);const b=document.createElement('button');b.textContent='Receive request';b.onclick=async()=>{const {error}=await db.rpc('driver_receive_ride',{p_ride_id:r.ride_id});status('dStatus',error?.message||'Request received. Call and Message are now available to you and this passenger.',!!error);loadDriver();};el.append(b);queue.append(el);});if(available.error)queue.textContent=available.error.message;}
+  await loadDriverRequests();
+  if(!window.r2rideDriverRequestPoll)window.r2rideDriverRequestPoll=setInterval(loadDriverRequests,5000);
   const q=await db.from('rides').select('*').eq('assigned_driver_id',user.id).in('status',['received','accepted','arrived','in_progress']).order('requested_at');
   const box=$('driverRides');if(!box)return;box.replaceChildren();
   (q.data||[]).forEach(r=>{const el=document.createElement('article');const p=document.createElement('p');p.textContent=r.pickup_text+' · '+r.status;el.append(p);
@@ -73,6 +73,24 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
    box.append(el);
   });
  }
+ async function loadDriverRequests(){
+  const queue=$('availableRides');if(!queue)return;
+  const refresh=$('refreshRequests');if(refresh)refresh.disabled=true;
+  const available=await db.rpc('driver_available_rides');
+  queue.replaceChildren();
+  if(available.error){queue.textContent='Requests could not load: '+available.error.message;if(refresh)refresh.disabled=false;return;}
+  const rows=available.data||[];
+  if(!rows.length){queue.textContent='No ride requests right now. New requests will appear here automatically.';if(refresh)refresh.disabled=false;return;}
+  rows.forEach(r=>{
+   const card=document.createElement('article');card.style.border='1px solid #40576b';card.style.borderRadius='12px';card.style.padding='14px';card.style.margin='12px 0';
+   const title=document.createElement('h3');title.textContent=(r.vehicle_type==='car'?'Car':'Motorbike')+' request';card.append(title);
+   const pickup=document.createElement('p');pickup.textContent='Pickup: '+(r.pickup_text||'Not provided');card.append(pickup);
+   const destination=document.createElement('p');destination.textContent='Destination: '+(r.destination_text||'Metered ride — destination not specified');card.append(destination);
+   const b=document.createElement('button');b.type='button';b.textContent='Accept request';b.onclick=async()=>{b.disabled=true;b.textContent='Accepting…';const {error}=await db.rpc('driver_receive_ride',{p_ride_id:r.ride_id});if(error){status('dStatus','Could not accept request: '+error.message,true);b.disabled=false;b.textContent='Accept request';return;}status('dStatus','Request accepted. Passenger contact and messaging are now available.');await loadDriver();};card.append(b);queue.append(card);
+  });
+  if(refresh)refresh.disabled=false;
+ }
+ listen('refreshRequests','click',loadDriverRequests);
  async function advance(id,next){const {error}=await db.rpc('driver_update_ride',{p_ride_id:id,p_next_status:next});status('dStatus',error?.message||'Ride updated: '+next,!!error);loadDriver();}
  async function loadAdmin(){if(!await current())return;if(profile?.role!=='admin'){status('aStatus','Access denied. This account is not assigned the administrator role.',true);await db.auth.signOut();return;}$('adminLoginPanel').classList.add('hidden');$('adminArea').classList.remove('hidden');$('adminWelcome').textContent='Signed in as administrator: '+profile.email;
  const [drivers,rides,profiles]=await Promise.all([db.from('driver_details').select('user_id,vehicle_type,vehicle_make,vehicle_model,plate_number,license_number,license_document_path,vehicle_document_path,verification_status,created_at').order('created_at',{ascending:false}),db.from('rides').select('*').order('requested_at',{ascending:false}).limit(50),db.from('profiles').select('id,full_name,email,phone,role,created_at').order('created_at',{ascending:false}).limit(100)]);

@@ -57,8 +57,36 @@ function renderDrivers(){
 async function setDriverStatus(id,state){if(!confirm('Set this driver to '+state+'?'))return;const {error}=await db.from('driver_details').update({verification_status:state}).eq('user_id',id);if(error){status('Could not update driver: '+error.message,true);return;}status('Driver status updated.');await loadAll();}
 async function openDocument(path){if(!path){status('No document uploaded for this field.',true);return;}const {data,error}=await db.storage.from('driver-private').createSignedUrl(path,60);if(error){status('Could not open document: '+error.message,true);return;}window.open(data.signedUrl,'_blank','noopener');}
 function renderRides(){
- const rows=cache.rides.map(r=>[esc(r.id),esc(r.status),esc(r.pickup_text),esc(r.destination_text||'—'),esc(r.passenger_id),esc(r.assigned_driver_id||'—'),date(r.requested_at)]);
- $('ridesList').innerHTML=table(['Ride ID','Status','Pickup','Destination','Passenger ID','Driver ID','Requested'],rows);
+ const rows=cache.rides.map(r=>[
+  esc(r.id),
+  esc(r.status),
+  esc(r.pickup_text),
+  esc(r.destination_text||'—'),
+  esc(r.passenger_id),
+  esc(r.assigned_driver_id||'—'),
+  date(r.requested_at),
+  ['requested','received','accepted','arrived'].includes(r.status)
+   ? '<button type="button" class="action" data-cancel-ride="'+esc(r.id)+'">Cancel request</button>'
+   : '<span class="muted">—</span>'
+ ]);
+ $('ridesList').innerHTML=table(['Ride ID','Status','Pickup','Destination','Passenger ID','Driver ID','Requested','Action'],rows);
+ $('ridesList').querySelectorAll('[data-cancel-ride]').forEach(button=>{
+  button.addEventListener('click',async()=>{
+   const rideId=button.dataset.cancelRide;
+   if(!confirm('Cancel ride request '+rideId+'?'))return;
+   button.disabled=true;
+   button.textContent='Cancelling…';
+   const {data,error}=await db.rpc('admin_cancel_ride',{p_ride_id:rideId});
+   if(error){
+    status('Could not cancel ride: '+error.message,true);
+    button.disabled=false;
+    button.textContent='Cancel request';
+    return;
+   }
+   status('Ride '+rideId+' cancelled by administrator.');
+   await loadAll();
+  });
+ });
 }
 function renderAccounts(){
  $('accountsList').innerHTML=table(['Name','Email','Phone','Role','Created'],cache.profiles.map(p=>[esc(p.full_name),esc(p.email),esc(p.phone||'—'),esc(p.role),date(p.created_at)]));

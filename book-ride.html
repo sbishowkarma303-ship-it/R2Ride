@@ -1,1 +1,125 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Book a Ride — R2Ride</title><link rel="stylesheet" href="styles.css"><style>.page{width:min(100% - 28px,620px);margin:28px auto}.panel{background:#142638;border:1px solid #30485e;border-radius:16px;padding:20px;margin:16px 0}label{display:block;margin:12px 0 6px}input,select,button{box-sizing:border-box;width:100%;padding:13px;border-radius:9px;font:inherit}input,select{background:#08111b;color:white;border:1px solid #40576b}button{margin-top:14px;border:0;background:#ff7417;color:#101820;font-weight:700}.muted{color:#a9b8c8}article{border-top:1px solid #40576b;padding:12px 0}.hidden{display:none!important}.nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.nav a{display:block;padding:16px;border:1px solid #40576b;border-radius:10px;color:white;text-decoration:none}</style></head><body><main class="page"><a href="passenger.html">← Dashboard</a><section class="panel"><h1>Book a ride</h1><p id="signedInAs" class="muted"></p><form id="bookRide"><label>Vehicle type</label><select id="rideVehicle" required><option value="bike">Motorbike</option><option value="car">Car</option></select><p class="muted">Fare is set by R2Ride admin. Final fare is calculated from verified road distance.</p><label>Pickup location</label><input id="pickup" required placeholder="Enter pickup location"><label>Destination (optional)</label><input id="destination" placeholder="Enter destination"><button>Request ride</button></form></section><p id="pStatus" class="muted" role="status"></p></main><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-config.js"></script><script src="app.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Book a Ride — R2Ride</title>
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+.page{width:min(100% - 28px,760px);margin:28px auto}
+.panel{background:#142638;border:1px solid #30485e;border-radius:16px;padding:20px;margin:16px 0}
+label{display:block;margin:12px 0 6px}
+input,select,button{box-sizing:border-box;width:100%;padding:13px;border-radius:9px;font:inherit}
+input,select{background:#08111b;color:white;border:1px solid #40576b}
+button{margin-top:10px;border:0;background:#ff7417;color:#101820;font-weight:700;cursor:pointer}
+button.secondary{background:#30485e;color:#fff}
+button:disabled{opacity:.55;cursor:not-allowed}
+.muted{color:#a9b8c8}article{border-top:1px solid #40576b;padding:12px 0}
+#rideMap{height:390px;width:100%;border-radius:12px;border:1px solid #40576b;z-index:1}
+.map-tools{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.search-row{display:grid;grid-template-columns:1fr auto;gap:8px}
+.search-row button{width:auto;min-width:90px;margin-top:0}
+.result-list{max-height:150px;overflow:auto}
+.result-list button{margin:5px 0;text-align:left;background:#30485e;color:white}
+.target-active{outline:2px solid #ff7417}
+#routeInfo{margin:10px 0}
+@media(max-width:520px){#rideMap{height:330px}.panel{padding:14px}}
+</style>
+</head>
+<body>
+<main class="page">
+<a href="passenger.html">← Dashboard</a>
+<section class="panel">
+<h1>Book a ride</h1><p id="signedInAs" class="muted"></p>
+<form id="bookRide">
+<label>Vehicle type</label><select id="rideVehicle" required><option value="bike">Motorbike</option><option value="car">Car</option></select>
+<p class="muted">Choose your pickup and destination on the map. The destination is optional for metered rides.</p>
+<h2>Choose locations</h2>
+<div class="map-tools">
+<button type="button" id="choosePickup" class="target-active">Set pickup pin</button>
+<button type="button" id="chooseDestination" class="secondary">Set destination pin</button>
+</div>
+<p id="mapHint" class="muted">Tap the map to place your pickup pin, or search for a place below. You can drag either pin to adjust it.</p>
+<label for="placeSearch">Search a place in Nepal</label>
+<div class="search-row"><input id="placeSearch" placeholder="e.g. Tansen, Palpa"><button type="button" id="searchPlace">Search</button></div>
+<div id="searchResults" class="result-list"></div>
+<div id="rideMap" aria-label="Map to select pickup and destination"></div>
+<div class="map-tools">
+<button type="button" id="useMyLocation" class="secondary">Use my current location</button>
+<button type="button" id="clearDestination" class="secondary">Clear destination</button>
+</div>
+<p id="routeInfo" class="muted" role="status">Road route will appear after both pins are selected.</p>
+<label>Pickup location</label><input id="pickup" required placeholder="Choose pickup on the map">
+<label>Destination (optional)</label><input id="destination" placeholder="Choose destination on the map">
+<button type="submit">Request ride</button>
+</form>
+</section>
+<p id="pStatus" class="muted" role="status"></p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="supabase-config.js"></script>
+<script src="app.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(function(){
+ const $=id=>document.getElementById(id);
+ const OSRM_BASE='https://desktop-ba45l71.tail596d34.ts.net';
+ let target='pickup',pickupMarker=null,destinationMarker=null,routeLayer=null,pickupPoint=null,destinationPoint=null;
+ const map=L.map('rideMap').setView([27.86,83.55],11);
+ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);
+ const pickupIcon=L.divIcon({className:'',html:'<div style="background:#ff7417;border:3px solid white;border-radius:50% 50% 50% 0;width:22px;height:22px;transform:rotate(-45deg);box-shadow:0 1px 5px #000"></div>',iconSize:[22,22],iconAnchor:[11,22]});
+ const destinationIcon=L.divIcon({className:'',html:'<div style="background:#2d9cdb;border:3px solid white;border-radius:50% 50% 50% 0;width:22px;height:22px;transform:rotate(-45deg);box-shadow:0 1px 5px #000"></div>',iconSize:[22,22],iconAnchor:[11,22]});
+ function setTarget(next){target=next;$('choosePickup').classList.toggle('target-active',next==='pickup');$('chooseDestination').classList.toggle('target-active',next==='destination');$('choosePickup').classList.toggle('secondary',next!=='pickup');$('chooseDestination').classList.toggle('secondary',next!=='destination');$('mapHint').textContent=next==='pickup'?'Tap the map or search to set the pickup pin.':'Tap the map or search to set the destination pin.';}
+ function formatPlace(label,lat,lng){return label+' ('+Number(lat).toFixed(6)+', '+Number(lng).toFixed(6)+')';}
+ function updateInput(which,label,lat,lng){
+  const text=formatPlace(label,lat,lng);
+  if(which==='pickup'){$('pickup').value=text;pickupPoint={lat:Number(lat),lng:Number(lng),label};}
+  else{$('destination').value=text;destinationPoint={lat:Number(lat),lng:Number(lng),label};}
+  drawRoute();
+ }
+ function putPin(which,latlng,label){
+  const isPickup=which==='pickup';let marker=isPickup?pickupMarker:destinationMarker;
+  if(!marker){marker=L.marker(latlng,{draggable:true,icon:isPickup?pickupIcon:destinationIcon}).addTo(map);marker.on('dragend',async()=>{const p=marker.getLatLng();let name=isPickup?'Pickup pin':'Destination pin';try{const r=await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat='+p.lat+'&lon='+p.lng+'&zoom=16');const j=await r.json();name=j.name||j.display_name||name;}catch(e){}updateInput(which,name,p.lat,p.lng);});if(isPickup)pickupMarker=marker;else destinationMarker=marker;}else marker.setLatLng(latlng);
+  marker.bindPopup((isPickup?'Pickup: ':'Destination: ')+label).openPopup();
+  updateInput(which,label,latlng.lat,latlng.lng);
+ }
+ map.on('click',e=>{putPin(target,e.latlng,target==='pickup'?'Pickup pin':'Destination pin');if(target==='pickup')setTarget('destination');});
+ $('choosePickup').addEventListener('click',()=>setTarget('pickup'));
+ $('chooseDestination').addEventListener('click',()=>setTarget('destination'));
+ async function drawRoute(){
+  if(routeLayer){map.removeLayer(routeLayer);routeLayer=null;}
+  if(!pickupPoint||!destinationPoint){$('routeInfo').textContent='Select both pins to preview the road route. Destination can be left blank for a metered ride.';return;}
+  $('routeInfo').textContent='Finding the road route…';
+  try{
+   const url=OSRM_BASE+'/route/v1/driving/'+pickupPoint.lng+','+pickupPoint.lat+';'+destinationPoint.lng+','+destinationPoint.lat+'?overview=full&geometries=geojson';
+   const response=await fetch(url);if(!response.ok)throw new Error('OSRM returned HTTP '+response.status);
+   const data=await response.json();if(data.code!=='Ok'||!data.routes?.length)throw new Error(data.message||'No road route found');
+   const route=data.routes[0];routeLayer=L.geoJSON(route.geometry,{style:{color:'#ff7417',weight:5,opacity:.9}}).addTo(map);
+   map.fitBounds(routeLayer.getBounds(),{padding:[25,25]});
+   $('routeInfo').textContent='Road route preview: '+(route.distance/1000).toFixed(2)+' km · estimated drive '+Math.round(route.duration/60)+' min. Final fare uses the verified ride meter.';
+  }catch(e){$('routeInfo').textContent='Pins are saved, but road route preview is unavailable: '+e.message+'. Check that your R2Ride OSRM server and Tailscale Funnel are running.';}
+ }
+ $('searchPlace').addEventListener('click',searchPlaces);
+ $('placeSearch').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();searchPlaces();}});
+ async function searchPlaces(){
+  const q=$('placeSearch').value.trim();if(!q)return;
+  $('searchResults').textContent='Searching Nepal…';
+  try{
+   const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=np&limit=6&q='+encodeURIComponent(q));
+   if(!r.ok)throw new Error('Search service returned HTTP '+r.status);
+   const rows=await r.json();const box=$('searchResults');box.replaceChildren();
+   if(!rows.length){box.textContent='No Nepal locations found. Try a nearby town or landmark.';return;}
+   rows.forEach(place=>{const b=document.createElement('button');b.type='button';b.textContent=place.display_name;b.addEventListener('click',()=>{const p={lat:Number(place.lat),lng:Number(place.lon)};putPin(target,p,place.display_name.split(',').slice(0,2).join(','));map.setView(p,16);box.replaceChildren();$('placeSearch').value='';if(target==='pickup')setTarget('destination');});box.append(b);});
+  }catch(e){$('searchResults').textContent='Place search failed: '+e.message;}
+ }
+ $('useMyLocation').addEventListener('click',()=>{
+  if(!navigator.geolocation){$('routeInfo').textContent='This browser does not support location access.';return;}
+  $('routeInfo').textContent='Getting your current location…';
+  navigator.geolocation.getCurrentPosition(async pos=>{const p={lat:pos.coords.latitude,lng:pos.coords.longitude};let label='My current location';try{const r=await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat='+p.lat+'&lon='+p.lng+'&zoom=17');const j=await r.json();label=j.name||j.display_name||label;}catch(e){}putPin('pickup',p,label);map.setView(p,16);setTarget('destination');},err=>{$('routeInfo').textContent='Could not get location: '+err.message+'. Allow location access in your browser or search for your pickup.';},{enableHighAccuracy:true,timeout:12000,maximumAge:10000});
+ });
+ $('clearDestination').addEventListener('click',()=>{if(destinationMarker){map.removeLayer(destinationMarker);destinationMarker=null;}destinationPoint=null;$('destination').value='';drawRoute();setTarget('destination');});
+ $('bookRide').addEventListener('submit',e=>{if(!pickupPoint){e.preventDefault();$('pStatus').textContent='Please select a pickup pin on the map or use your current location.';return;}if($('destination').value.trim()&&!destinationPoint){e.preventDefault();$('pStatus').textContent='Please select the destination on the map, or clear the destination field for a metered ride.';return;}});
+ setTimeout(()=>map.invalidateSize(),300);
+})();
+</script>
+</body></html>

@@ -32,7 +32,39 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
  listen('adminResetForm','submit',async e=>{e.preventDefault();const password=$('adminNewPassword').value,confirm=$('adminConfirmPassword').value;if(password.length<8){status('aStatus','Use at least 8 characters.',true);return;}if(password!==confirm){status('aStatus','Passwords do not match.',true);return;}const {error}=await db.auth.updateUser({password});if(error){status('aStatus',error.message,true);return;}status('aStatus','Password updated. Sign in with your new password.');$('adminResetPanel').classList.add('hidden');$('adminLoginPanel').classList.remove('hidden');$('aPassword').value='';await db.auth.signOut();});
  db.auth.onAuthStateChange((event)=>{if(event==='PASSWORD_RECOVERY'){ $('adminLoginPanel')?.classList.add('hidden');$('adminArea')?.classList.add('hidden');$('adminResetPanel')?.classList.remove('hidden');status('aStatus','Choose a new password for the administrator account.');}});
  listen('logout','click',async()=>{await db.auth.signOut();location.reload();});
- listen('bookRide','submit',async e=>{e.preventDefault();if(!user){status('pStatus','Please sign in first.',true);return;}const {error}=await db.rpc('create_ride_request',{p_pickup_text:v('pickup'),p_destination_text:v('destination')||null,p_vehicle_type:v('rideVehicle')});status('pStatus',error?.message||'Ride requested. Your vehicle and current admin fare rates have been saved with this ride. Waiting for a driver.',!!error);if(!error){$('bookRide').reset();$('rideVehicle').value='bike';loadPassengerRides();}});
+ let passengerPendingRideId=null;
+ function setBookingButton(label,disabled=false){const b=$('requestRideButton');if(b){b.textContent=label;b.disabled=disabled;}}
+ async function refreshBookingRide(){
+  if(!user)return;
+  const q=await db.from('rides').select('id,status').eq('passenger_id',user.id).in('status',['requested','received','accepted','arrived','in_progress']).order('requested_at',{ascending:false}).limit(1).maybeSingle();
+  if(q.error){status('pStatus','Could not check your active ride: '+q.error.message,true);return;}
+  if(!q.data){passengerPendingRideId=null;setBookingButton('Request ride');return;}
+  if(['requested','received','accepted','arrived'].includes(q.data.status)){
+   passengerPendingRideId=q.data.id;setBookingButton('Cancel ride');
+   status('pStatus','Your ride request is active. Waiting for the driver or ride update.');
+  }else{
+   passengerPendingRideId=null;setBookingButton('Ride in progress',true);
+   status('pStatus','Your ride has started. Please use Active Ride to follow it.');
+  }
+ }
+ listen('bookRide','submit',async e=>{
+  e.preventDefault();
+  if(!user){status('pStatus','Please sign in first.',true);return;}
+  const b=$('requestRideButton');if(b)b.disabled=true;
+  if(passengerPendingRideId){
+   status('pStatus','Cancelling your ride…');
+   const {error}=await db.rpc('passenger_cancel_ride',{p_ride_id:passengerPendingRideId});
+   if(error){status('pStatus','Could not cancel ride: '+error.message,true);setBookingButton('Cancel ride');return;}
+   passengerPendingRideId=null;setBookingButton('Request ride');
+   status('pStatus','Ride cancelled successfully.');
+   loadPassengerRides();return;
+  }
+  status('pStatus','Requesting your ride…');
+  const {error}=await db.rpc('create_ride_request',{p_pickup_text:v('pickup'),p_destination_text:v('destination')||null,p_vehicle_type:v('rideVehicle')});
+  if(error){status('pStatus','Could not request ride: '+error.message,true);setBookingButton('Request ride');return;}
+  status('pStatus','Ride requested. Your vehicle and current admin fare rates have been saved with this ride. Waiting for a driver.');
+  await refreshBookingRide();loadPassengerRides();
+ });
  async function requirePassenger(){if(!await current()){location.href='login.html';return false;}if(profile?.role!=='passenger'){status('pStatus','This page is for passenger accounts.',true);return false;}return true;}
  async function loadPassenger(){if(!await requirePassenger())return;if($('signedInAs'))$('signedInAs').textContent='Signed in as '+(profile.full_name||profile.email);loadPassengerRides();}
  async function loadBookPage(){if(!await requirePassenger())return;if($('signedInAs'))$('signedInAs').textContent='Signed in as '+(profile.full_name||profile.email);}

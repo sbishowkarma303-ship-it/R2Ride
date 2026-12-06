@@ -478,17 +478,16 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
   if(gpsRideId===rideId&&gpsWatchId!==null)return;
   stopRideGpsWatch();
   gpsRideId=rideId;gpsLastRecordedAt=0;gpsBuffer=[];
-  window.r2rideGpsSampleNo=window.r2rideGpsSampleNo||{};
-  window.r2rideGpsSampleNo[rideId]=0;
   status('dStatus','Recording ride GPS. Keep location enabled until the ride is completed.');
   gpsWatchId=navigator.geolocation.watchPosition(position=>{
    const c=position.coords,now=Date.now();
    if(now-gpsLastRecordedAt<5000)return;
    if(!Number.isFinite(c.latitude)||!Number.isFinite(c.longitude)||!Number.isFinite(c.accuracy)||c.accuracy>50)return;
    gpsLastRecordedAt=now;
-   const sampleNo=++window.r2rideGpsSampleNo[rideId];
    gpsBuffer.push({
-    sample_no:sampleNo,
+    // Epoch seconds remain unique across page reloads; the 5-second throttle
+    // prevents duplicate sample numbers during a single ride.
+    sample_no:Math.floor((position.timestamp||now)/1000),
     recorded_at:new Date(position.timestamp||now).toISOString(),
     latitude:c.latitude,longitude:c.longitude,accuracy_m:c.accuracy,
     speed_mps:Number.isFinite(c.speed)&&c.speed>=0?c.speed:null,

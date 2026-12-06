@@ -66,8 +66,44 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
   await refreshBookingRide();loadPassengerRides();
  });
  async function requirePassenger(){if(!await current()){location.href='login.html';return false;}if(profile?.role!=='passenger'){status('pStatus','This page is for passenger accounts.',true);return false;}return true;}
+ const ESTIMATE_OSRM='https://desktop-ba45l71.tail596d34.ts.net';
+ function rideCoords(text){
+  const m=String(text||'').match(/\\((-?\\d+(?:\\.\\d+)?),\\s*(-?\\d+(?:\\.\\d+)?)\\)\\s*$/);
+  return m?{lat:Number(m[1]),lng:Number(m[2])}:null;
+ }
+ async function estimateRide(r){
+  const base=Number(r.fare_base_snapshot_npr),perKm=Number(r.fare_per_km_snapshot_npr);
+  if(!Number.isFinite(base)||!Number.isFinite(perKm))return {text:'Estimated fare unavailable',amount:null};
+  const from=rideCoords(r.pickup_text),to=rideCoords(r.destination_text);
+  if(!to)return {text:'Estimated fare: NPR '+Math.round(base)+' (base fare; destination not set)',amount:base};
+  if(!from)return {text:'Select pickup and destination pins to estimate fare.',amount:null};
+  try{
+   const url=ESTIMATE_OSRM+'/route/v1/driving/'+from.lng+','+from.lat+';'+to.lng+','+to.lat+'?overview=false';
+   const response=await fetch(url);if(!response.ok)throw new Error('route unavailable');
+   const data=await response.json();if(data.code!=='Ok'||!data.routes?.length)throw new Error('route unavailable');
+   const km=data.routes[0].distance/1000,amount=Math.round(base+perKm*km);
+   return {text:'Estimated fare: NPR '+amount.toLocaleString('en-NP')+' · '+km.toFixed(2)+' road km (estimate only)',amount};
+  }catch(e){return {text:'Fare estimate unavailable — road route could not be calculated.',amount:null};}
+ }
+ async function showPassengerFareEstimate(){
+  const form=$('bookRide');if(!form||!user)return;
+  let box=$('passengerFareEstimate');
+  if(!box){box=document.createElement('p');box.id='passengerFareEstimate';box.className='muted';box.setAttribute('aria-live','polite');const route=$('routeInfo');if(route?.parentNode)route.parentNode.insertBefore(box,route.nextSibling);else form.append(box);}
+  const pickup=v('pickup'),destination=v('destination'),vehicle=v('rideVehicle');
+  const key=[pickup,destination,vehicle].join('|');if(box.dataset.key===key)return;box.dataset.key=key;
+  if(!pickup){box.textContent='Estimated fare will appear after selecting your pickup.';return;}
+  box.textContent='Calculating estimated fare…';
+  const rule=await db.from('fare_rules').select('base_fare_npr,per_km_fare_npr,is_active').eq('vehicle_type',vehicle).eq('is_active',true).maybeSingle();
+  if(rule.error||!rule.data){box.textContent='Fare estimate unavailable.';return;}
+  const result=await estimateRide({pickup_text:pickup,destination_text:destination,fare_base_snapshot_npr:rule.data.base_fare_npr,fare_per_km_snapshot_npr:rule.data.per_km_fare_npr});
+  box.textContent=result.text+'. Final fare is calculated from the verified ride meter.';
+ }
+ async function appendDriverEstimate(card,ride){
+  const p=document.createElement('p');p.className='muted';p.textContent='Calculating estimated fare…';card.append(p);
+  const result=await estimateRide(ride);p.textContent=result.text+' · Driver earnings are estimated after commission.';
+ }
  async function loadPassenger(){if(!await requirePassenger())return;if($('signedInAs'))$('signedInAs').textContent='Signed in as '+(profile.full_name||profile.email);loadPassengerRides();}
- async function loadBookPage(){if(!await requirePassenger())return;if($('signedInAs'))$('signedInAs').textContent='Signed in as '+(profile.full_name||profile.email);await refreshBookingRide();}
+ async function loadBookPage(){if(!await requirePassenger())return;if($('signedInAs'))$('signedInAs').textContent='Signed in as '+(profile.full_name||profile.email);await refreshBookingRide();await showPassengerFareEstimate();['pickup','destination','rideVehicle'].forEach(id=>{const el=$(id);if(el){el.addEventListener('input',showPassengerFareEstimate);el.addEventListener('change',showPassengerFareEstimate);}});if(!window.r2ridePassengerEstimatePoll)window.r2ridePassengerEstimatePoll=setInterval(showPassengerFareEstimate,2500);}
  async function loadMyRidesPage(){if(!await requirePassenger())return;if($('signedInAs'))$('signedInAs').textContent='Signed in as '+(profile.full_name||profile.email);loadPassengerRides();}
  async function loadActiveRidePage(){if(!await requirePassenger())return;if($('signedInAs'))$('signedInAs').textContent='Signed in as '+(profile.full_name||profile.email);const q=await db.from('rides').select('*').eq('passenger_id',user.id).in('status',['requested','received','accepted','arrived','in_progress']).order('requested_at',{ascending:false}).limit(1);const box=$('rideList');if(!box)return;box.replaceChildren();if(q.error){box.textContent=q.error.message;return;}if(!q.data?.length){box.textContent='You have no active ride right now.';return;}const ride=q.data[0];activeRide=ride;const sos=$('sosButton');if(sos)sos.classList.remove('hidden');const item=document.createElement('article');item.textContent=(ride.vehicle_type==='car'?'Car':'Motorbike')+' · '+ride.pickup_text+' → '+(ride.destination_text||'No destination')+' · '+ride.status;box.append(item);if(ride.assigned_driver_id)showContact(ride.id,'contactArea','contactName','callContact','toggleChat','chatArea','messages','sendMessage','messageText','pStatus');}
  listen('sosButton','click',async()=>{if(!activeRide){status('pStatus','No active ride is available for SOS.',true);return;}if(!confirm('Send an SOS emergency alert to R2Ride admin'+(activeRide.assigned_driver_id?' and your assigned driver':'')+'? Use this only for a real emergency.'))return;const button=$('sosButton');if(button)button.disabled=true;status('pStatus','Sending emergency alert…');const send=async(lat=null,lng=null)=>{const {data,error}=await db.rpc('send_passenger_sos',{p_ride_id:activeRide.id,p_latitude:lat,p_longitude:lng});if(error){status('pStatus','SOS was not sent: '+error.message,true);if(button)button.disabled=false;return;}status('pStatus','SOS ALERT SENT. R2Ride admin'+(activeRide.assigned_driver_id?' and your assigned driver':'')+' have been notified. If you are in immediate danger, contact local emergency services.');if(button)button.disabled=false;};if(navigator.geolocation){navigator.geolocation.getCurrentPosition(pos=>send(pos.coords.latitude,pos.coords.longitude),()=>send(),{enableHighAccuracy:true,timeout:7000,maximumAge:10000});}else send();});
@@ -121,6 +157,7 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
   (q.data||[]).forEach(r=>{const el=document.createElement('article');const p=document.createElement('p');p.textContent=r.pickup_text+' · '+r.status;el.append(p);
    if(r.status==='received'){const b=document.createElement('button');b.textContent='Accept';b.onclick=()=>advance(r.id,'accepted');el.append(b);}
    else if(['accepted','arrived','in_progress'].includes(r.status)){const next={accepted:'arrived',arrived:'in_progress',in_progress:'completed'}[r.status];const b=document.createElement('button');b.textContent={arrived:'Arrived',in_progress:'Start',completed:'Complete'}[next];b.onclick=()=>advance(r.id,next);el.append(b);}
+   if(['received','accepted','arrived','in_progress'].includes(r.status))appendDriverEstimate(el,r);
    if(r.status==='completed'){const fare=document.createElement('p');fare.dataset.driverFareFor=r.id;fare.style.fontWeight='600';fare.textContent=driverFareText(r);el.append(fare);}
    if(['received','accepted','arrived','in_progress'].includes(r.status))showContact(r.id,'driverContact','driverContactName','driverCall','driverToggleChat','driverChat','driverMessages','driverSendMessage','driverMessageText','dStatus');
    box.append(el);
@@ -134,12 +171,15 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
   queue.replaceChildren();
   if(available.error){queue.textContent='Requests could not load: '+available.error.message;if(refresh)refresh.disabled=false;return;}
   const rows=available.data||[];
+  let fareById={};
+  if(rows.length){const details=await db.from('rides').select('id,pickup_text,destination_text,fare_base_snapshot_npr,fare_per_km_snapshot_npr').in('id',rows.map(r=>r.ride_id));if(!details.error)(details.data||[]).forEach(r=>fareById[r.id]=r);}
   if(!rows.length){queue.textContent='No ride requests right now. New requests will appear here automatically.';if(refresh)refresh.disabled=false;return;}
   rows.forEach(r=>{
    const card=document.createElement('article');card.style.border='1px solid #40576b';card.style.borderRadius='12px';card.style.padding='14px';card.style.margin='12px 0';
    const title=document.createElement('h3');title.textContent=(r.vehicle_type==='car'?'Car':'Motorbike')+' request';card.append(title);
    const pickup=document.createElement('p');pickup.textContent='Pickup: '+(r.pickup_text||'Not provided');card.append(pickup);
    const destination=document.createElement('p');destination.textContent='Destination: '+(r.destination_text||'Metered ride — destination not specified');card.append(destination);
+   const fareRide=fareById[r.ride_id];if(fareRide)appendDriverEstimate(card,fareRide);
    const b=document.createElement('button');b.type='button';b.textContent='Accept request';b.onclick=async()=>{b.disabled=true;b.textContent='Accepting…';const {error}=await db.rpc('driver_receive_ride',{p_ride_id:r.ride_id});if(error){status('dStatus','Could not accept request: '+error.message,true);b.disabled=false;b.textContent='Accept request';return;}status('dStatus','Request accepted. Passenger contact and messaging are now available.');await loadDriver();};card.append(b);queue.append(card);
   });
   if(refresh)refresh.disabled=false;

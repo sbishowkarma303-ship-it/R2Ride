@@ -81,6 +81,26 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
  function bindChat(rideId,listId,formId,inputId,statusId){const load=async()=>{const q=await db.from('ride_messages').select('sender_id,message,created_at').eq('ride_id',rideId).order('created_at');const box=$(listId);if(!box)return;box.replaceChildren();(q.data||[]).forEach(m=>{const p=document.createElement('p');p.textContent=(m.sender_id===user.id?'You: ':'Other: ')+m.message;box.append(p);});};load();listen(formId,'submit',async e=>{e.preventDefault();const message=v(inputId);if(!message)return;const {error}=await db.from('ride_messages').insert({ride_id:rideId,sender_id:user.id,message});if(error)status(statusId,error.message,true);else{$(inputId).value='';load();}});if(channel)db.removeChannel(channel);channel=db.channel('ride-chat-'+rideId).on('postgres_changes',{event:'*',schema:'public',table:'ride_messages',filter:'ride_id=eq.'+rideId},load).subscribe();}
  let sosPoll=null;
  async function loadDriverSosAlerts(){const box=$('driverSosAlerts');if(!box||!user)return;const q=await db.from('passenger_sos_alerts').select('id,ride_id,passenger_id,latitude,longitude,status,created_at').eq('assigned_driver_id',user.id).eq('status','open').order('created_at',{ascending:false}).limit(20);box.replaceChildren();if(q.error){box.textContent='Emergency alerts could not load: '+q.error.message;return;}if(!q.data?.length){box.textContent='No emergency alerts.';return;}q.data.forEach(alert=>{const el=document.createElement('article');el.style.border='1px solid #ff5366';el.style.borderRadius='10px';el.style.padding='12px';el.style.margin='10px 0';const p=document.createElement('p');p.textContent='SOS · Ride '+alert.ride_id+' · '+new Date(alert.created_at).toLocaleString();el.append(p);if(alert.latitude!=null&&alert.longitude!=null){const loc=document.createElement('p');loc.textContent='Passenger location: '+alert.latitude+', '+alert.longitude;el.append(loc);const map=document.createElement('a');map.href='https://www.google.com/maps?q='+encodeURIComponent(alert.latitude+','+alert.longitude);map.target='_blank';map.rel='noopener';map.textContent='Open emergency location';el.append(map);}box.append(el);});}
+ function driverFareText(r){
+  if(r.fare_status==='verified'&&r.final_fare_npr!=null){
+   let text='Final fare: NPR '+Math.round(Number(r.final_fare_npr)).toLocaleString('en-NP');
+   if(r.driver_earnings_npr!=null)text+=' · Your earnings: NPR '+Math.round(Number(r.driver_earnings_npr)).toLocaleString('en-NP');
+   return text;
+  }
+  if(r.fare_status==='review_required')return 'Fare requires admin review.';
+  if(['queued','processing','retrying'].includes(r.fare_status))return 'Final fare is being verified…';
+  return 'Final fare is not available yet.';
+ }
+ async function refreshDriverCompletedFares(){
+  if(!user)return;
+  const box=$('driverRides');if(!box)return;
+  const q=await db.from('rides').select('id,final_fare_npr,driver_earnings_npr,fare_status').eq('assigned_driver_id',user.id).eq('status','completed').order('requested_at',{ascending:false}).limit(20);
+  if(q.error)return;
+  (q.data||[]).forEach(r=>{
+   const el=Array.from(box.querySelectorAll('[data-driver-fare-for]')).find(node=>node.dataset.driverFareFor===r.id);
+   if(el)el.textContent=driverFareText(r);
+  });
+ }
  async function loadDriver(){
   if(!await current())return;
   if(profile?.role!=='driver')return;
@@ -96,14 +116,16 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
   if(toggle){toggle.disabled=!approved;toggle.textContent=d.data?.is_online?'Go offline':'Go online';toggle.onclick=async()=>{const {error}=await db.rpc('driver_set_online',{p_is_online:!d.data?.is_online});status('dStatus',error?.message||'Availability updated.',!!error);loadDriver();};}
   await loadDriverRequests();
   if(!window.r2rideDriverRequestPoll)window.r2rideDriverRequestPoll=setInterval(loadDriverRequests,5000);
-  const q=await db.from('rides').select('*').eq('assigned_driver_id',user.id).in('status',['received','accepted','arrived','in_progress']).order('requested_at');
+  const q=await db.from('rides').select('*').eq('assigned_driver_id',user.id).in('status',['received','accepted','arrived','in_progress','completed']).order('requested_at',{ascending:false}).limit(20);
   const box=$('driverRides');if(!box)return;box.replaceChildren();
   (q.data||[]).forEach(r=>{const el=document.createElement('article');const p=document.createElement('p');p.textContent=r.pickup_text+' · '+r.status;el.append(p);
    if(r.status==='received'){const b=document.createElement('button');b.textContent='Accept';b.onclick=()=>advance(r.id,'accepted');el.append(b);}
    else if(['accepted','arrived','in_progress'].includes(r.status)){const next={accepted:'arrived',arrived:'in_progress',in_progress:'completed'}[r.status];const b=document.createElement('button');b.textContent={arrived:'Arrived',in_progress:'Start',completed:'Complete'}[next];b.onclick=()=>advance(r.id,next);el.append(b);}
+   if(r.status==='completed'){const fare=document.createElement('p');fare.dataset.driverFareFor=r.id;fare.style.fontWeight='600';fare.textContent=driverFareText(r);el.append(fare);}
    if(['received','accepted','arrived','in_progress'].includes(r.status))showContact(r.id,'driverContact','driverContactName','driverCall','driverToggleChat','driverChat','driverMessages','driverSendMessage','driverMessageText','dStatus');
    box.append(el);
   });
+  if(!window.r2rideCompletedFarePoll)window.r2rideCompletedFarePoll=setInterval(refreshDriverCompletedFares,5000);
  }
  async function loadDriverRequests(){
   const queue=$('availableRides');if(!queue)return;

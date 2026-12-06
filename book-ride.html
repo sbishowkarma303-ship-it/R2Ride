@@ -128,7 +128,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
   if(!pickupPoint||!destinationPoint){$('routeInfo').textContent='Select both pins to preview the road route. Destination can be left blank for a metered ride.';return;}
   $('routeInfo').textContent='Finding the road route…';
   try{
-   const path='/route/v1/driving/'+pickupPoint.lng+','+pickupPoint.lat+';'+destinationPoint.lng+','+destinationPoint.lat+'?overview=full&geometries=geojson';
+   const path='/route/v1/driving/'+pickupPoint.lng+','+pickupPoint.lat+';'+destinationPoint.lng+','+destinationPoint.lat+'?alternatives=3&steps=true&overview=full&geometries=geojson';
    let data=null,lastError=null;
    for(const endpoint of ['https://router.project-osrm.org',OSRM_BASE]){
     try{
@@ -140,9 +140,13 @@ button:disabled{opacity:.55;cursor:not-allowed}
     }catch(error){lastError=error;}
    }
    if(!data)throw new Error(lastError?.message||'Both road-routing services are unavailable');
-   const route=data.routes[0];routeLayer=L.geoJSON(route.geometry,{style:{color:'#ff7417',weight:5,opacity:.9}}).addTo(map);
+   const roadPattern=/chilangdi|chilangi|chilgdi|chappani|ramdi|garandada/i;
+   const routeNames=route=>route.legs.flatMap(leg=>leg.steps||[]).map(step=>[step.name,step.ref].filter(Boolean).join(' '));
+   const preferred=data.routes.find(route=>routeNames(route).some(name=>roadPattern.test(name)));
+   const route=preferred||data.routes[0];
+   routeLayer=L.geoJSON(route.geometry,{style:{color:'#ff7417',weight:5,opacity:.9}}).addTo(map);
    map.fitBounds(routeLayer.getBounds(),{padding:[25,25]});
-   $('routeInfo').textContent='Road route preview: '+(route.distance/1000).toFixed(2)+' km · estimated drive '+Math.round(route.duration/60)+' min. Final fare uses the verified ride meter.';
+   $('routeInfo').textContent='Road route preview: '+(route.distance/1000).toFixed(2)+' km · estimated drive '+Math.round(route.duration/60)+' min.'+(preferred?' · Via Chilangi–Chappani–Ramdi Road.':' · The routing service did not identify Chilangi–Chappani–Ramdi Road in its alternatives; showing its best available route.')+' Final fare uses the verified ride meter.';
   }catch(e){$('routeInfo').textContent='Pins are saved, but road route preview is unavailable: '+e.message+'. Your local OSRM and public routing service could not provide a route. Pins are still saved.';}
  }
  $('searchPlace').addEventListener('click',searchPlaces);

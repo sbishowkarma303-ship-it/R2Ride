@@ -185,6 +185,9 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
   if(!window.r2rideDriverRequestPoll)window.r2rideDriverRequestPoll=setInterval(loadDriverRequests,5000);
   const q=await db.from('rides').select('*').eq('assigned_driver_id',user.id).in('status',['received','accepted','arrived','in_progress','completed']).order('requested_at',{ascending:false}).limit(20);
   const box=$('driverRides');if(!box)return;box.replaceChildren();
+  const gpsActiveRide=(q.data||[]).find(r=>r.status==='in_progress');
+  if(gpsActiveRide)startRideGpsTracking(gpsActiveRide.id);
+  else if(gpsRideId&&gpsWatchId!==null)stopRideGpsWatch();
   (q.data||[]).forEach(r=>{const el=document.createElement('article');const p=document.createElement('p');p.textContent=r.pickup_text+' · '+r.status;el.append(p);
    if(r.status==='received'){const b=document.createElement('button');b.textContent='Accept';b.onclick=()=>advance(r.id,'accepted');el.append(b);}
    else if(['accepted','arrived','in_progress'].includes(r.status)){const next={accepted:'arrived',arrived:'in_progress',in_progress:'completed'}[r.status];const b=document.createElement('button');b.textContent={arrived:'Arrived',in_progress:'Start',completed:'Complete'}[next];b.onclick=()=>advance(r.id,next);el.append(b);}
@@ -216,7 +219,78 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
   if(refresh)refresh.disabled=false;
  }
  listen('refreshRequests','click',loadDriverRequests);
- async function advance(id,next){const {error}=await db.rpc('driver_update_ride',{p_ride_id:id,p_next_status:next});status('dStatus',error?.message||'Ride updated: '+next,!!error);loadDriver();}
+
+ let gpsWatchId=null,gpsRideId=null,gpsBuffer=[],gpsFlushTimer=null,gpsLastRecordedAt=0,gpsFlushInFlight=false;
+ async function flushRideGps(rideId){
+  if(!rideId||gpsFlushInFlight||!gpsBuffer.length)return !gpsFlushInFlight;
+  gpsFlushInFlight=true;
+  try{
+   while(gpsBuffer.length){
+    const batch=gpsBuffer.slice(0,25);
+    const {data,error}=await db.rpc('submit_ride_gps_samples',{p_ride_id:rideId,p_samples:batch});
+    if(error){status('dStatus','GPS upload pending: '+error.message,true);return false;}
+    const sent=new Set(batch.map(s=>s.sample_no));
+    gpsBuffer=gpsBuffer.filter(s=>!sent.has(s.sample_no));
+    if(Number(data||0)===0&&gpsBuffer.length){
+     // Duplicate sample numbers are not expected; stop rather than silently discard points.
+     status('dStatus','GPS points were not accepted. Keep the ride open and retry.',true);
+     return false;
+    }
+   }
+   return true;
+  }catch(error){
+   status('dStatus','GPS upload pending. Check your internet connection.',true);
+   return false;
+  }finally{gpsFlushInFlight=false;}
+ }
+ function stopRideGpsWatch(){
+  if(gpsWatchId!==null&&navigator.geolocation)navigator.geolocation.clearWatch(gpsWatchId);
+  gpsWatchId=null;
+  if(gpsFlushTimer){clearInterval(gpsFlushTimer);gpsFlushTimer=null;}
+ }
+ function startRideGpsTracking(rideId){
+  if(!rideId||!navigator.geolocation){status('dStatus','Allow location access on this device to record the ride meter.',true);return;}
+  if(gpsRideId===rideId&&gpsWatchId!==null)return;
+  stopRideGpsWatch();
+  gpsRideId=rideId;gpsLastRecordedAt=0;gpsBuffer=[];
+  status('dStatus','Recording ride GPS. Keep location enabled until the ride is completed.');
+  gpsWatchId=navigator.geolocation.watchPosition(position=>{
+   const c=position.coords,now=Date.now();
+   if(now-gpsLastRecordedAt<5000)return;
+   if(!Number.isFinite(c.latitude)||!Number.isFinite(c.longitude)||!Number.isFinite(c.accuracy)||c.accuracy>50)return;
+   gpsLastRecordedAt=now;
+   gpsBuffer.push({
+    sample_no:Math.floor((position.timestamp||now)/1000),
+    recorded_at:new Date(position.timestamp||now).toISOString(),
+    latitude:c.latitude,longitude:c.longitude,accuracy_m:c.accuracy,
+    speed_mps:Number.isFinite(c.speed)&&c.speed>=0?c.speed:null,
+    heading_deg:Number.isFinite(c.heading)&&c.heading>=0&&c.heading<360?c.heading:null
+   });
+   if(gpsBuffer.length>=3)flushRideGps(rideId);
+  },error=>{
+   const reason=error.code===1?'Location permission is denied. Allow location access in your browser.':error.code===2?'GPS location is unavailable. Move outdoors or enable device location.':'GPS timed out. Keep the ride open while location retries.';
+   status('dStatus',reason,true);
+  },{enableHighAccuracy:true,maximumAge:0,timeout:20000});
+  gpsFlushTimer=setInterval(()=>flushRideGps(rideId),15000);
+ }
+ async function advance(id,next){
+  if(next==='completed'){
+   const first=await flushRideGps(id);
+   if(!first){status('dStatus','Cannot complete yet: ride GPS points have not uploaded. Check internet/location and retry.',true);return;}
+   stopRideGpsWatch();
+   const second=await flushRideGps(id);
+   if(!second){startRideGpsTracking(id);status('dStatus','Cannot complete yet: final GPS points are still pending. Retry in a moment.',true);return;}
+  }
+  const {error}=await db.rpc('driver_update_ride',{p_ride_id:id,p_next_status:next});
+  if(error){
+   if(next==='completed')startRideGpsTracking(id);
+   status('dStatus',error.message,true);return;
+  }
+  if(next==='in_progress')startRideGpsTracking(id);
+  if(next==='completed'){gpsRideId=null;gpsBuffer=[];status('dStatus','Ride completed. GPS points uploaded for fare verification.');}
+  else status('dStatus','Ride updated: '+next);
+  await loadDriver();
+ }
  async function loadAdmin(){if(!await current())return;if(profile?.role!=='admin'){status('aStatus','Access denied. This account is not assigned the administrator role.',true);await db.auth.signOut();return;}$('adminLoginPanel').classList.add('hidden');$('adminArea').classList.remove('hidden');$('adminWelcome').textContent='Signed in as administrator: '+profile.email;
  const [drivers,rides,profiles]=await Promise.all([db.from('driver_details').select('user_id,vehicle_type,vehicle_make,vehicle_model,plate_number,license_number,license_document_path,vehicle_document_path,verification_status,created_at').order('created_at',{ascending:false}),db.from('rides').select('*').order('requested_at',{ascending:false}).limit(50),db.from('profiles').select('id,full_name,email,phone,role,created_at').order('created_at',{ascending:false}).limit(100)]);
  renderAdminList('adminDrivers',drivers.data||[],drivers.error,'driver');renderAdminList('adminRides',rides.data||[],rides.error,'ride');renderAdminList('adminProfiles',profiles.data||[],profiles.error,'profile');}

@@ -201,7 +201,7 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
  function initDriverMap(){
   if(driverMap||!$('driverMap')||!window.L)return;
   driverMap=L.map('driverMap').setView([27.86,83.55],12);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(driverMap);
+  L.maplibreGL({style:'https://tiles.openfreemap.org/styles/positron'}).addTo(driverMap);
   driverMapMarker=L.circleMarker([27.86,83.55],{radius:8,color:'#fff',weight:2,fillColor:'#ff7417',fillOpacity:1}).bindPopup('Your current location').addTo(driverMap);
   setTimeout(()=>driverMap.invalidateSize(),250);
   if(navigator.geolocation){

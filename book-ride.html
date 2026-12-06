@@ -5,6 +5,7 @@
 <title>Book a Ride — R2Ride</title>
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.css">
 <style>
 .page{width:min(100% - 28px,760px);margin:28px auto}
 .panel{background:#142638;border:1px solid #30485e;border-radius:16px;padding:20px;margin:16px 0}
@@ -88,13 +89,15 @@ button:disabled{opacity:.55;cursor:not-allowed}
 <script src="supabase-config.js"></script>
 <script src="app.js"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js"></script>
+<script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js"></script>
 <script>
 (function(){
  const $=id=>document.getElementById(id);
  const OSRM_BASE='https://desktop-ba45l71.tail596d34.ts.net';
  let target='pickup',pickupMarker=null,destinationMarker=null,routeLayer=null,pickupPoint=null,destinationPoint=null;
  const map=L.map('rideMap').setView([27.86,83.55],11);
- L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);
+ L.maplibreGL({style:'https://tiles.openfreemap.org/styles/positron'}).addTo(map);
  const pickupIcon=L.divIcon({className:'',html:'<div style="background:#ff7417;border:3px solid white;border-radius:50% 50% 50% 0;width:22px;height:22px;transform:rotate(-45deg);box-shadow:0 1px 5px #000"></div>',iconSize:[22,22],iconAnchor:[11,22]});
  const destinationIcon=L.divIcon({className:'',html:'<div style="background:#2d9cdb;border:3px solid white;border-radius:50% 50% 50% 0;width:22px;height:22px;transform:rotate(-45deg);box-shadow:0 1px 5px #000"></div>',iconSize:[22,22],iconAnchor:[11,22]});
  function setTarget(next){target=next;$('choosePickup').classList.toggle('target-active',next==='pickup');$('chooseDestination').classList.toggle('target-active',next==='destination');$('choosePickup').classList.toggle('secondary',next!=='pickup');$('chooseDestination').classList.toggle('secondary',next!=='destination');$('mapHint').textContent=next==='pickup'?'Tap the map or search to set the pickup pin.':'Tap the map or search to set the destination pin.';}

@@ -23,6 +23,16 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .result-list button{margin:5px 0;text-align:left;background:#30485e;color:white}
 .target-active{outline:2px solid #ff7417}
 #routeInfo{margin:10px 0}
+.vehicle-options{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0 16px}
+.vehicle-option{margin:0;background:#0d1b29;border:1px solid #40576b;color:#fff;display:flex;flex-direction:column;align-items:center;gap:5px;min-height:108px}
+.vehicle-option.selected{border:2px solid #ff7417;background:#1b3042}
+.vehicle-icon{font-size:28px}.vehicle-option small{color:#a9b8c8;font-weight:400}
+.visually-hidden{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
+.fare-estimate{background:linear-gradient(135deg,#1b3448,#102333);border:1px solid #496176;border-radius:14px;padding:16px;margin:16px 0}
+.fare-estimate-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;color:#a9b8c8;font-size:11px;font-weight:700;letter-spacing:1px}
+.estimate-tag{background:#30485e;border-radius:20px;padding:5px 9px;letter-spacing:0;font-size:10px}
+.estimate-amount{display:block;color:#ff9a50;font-size:30px;margin:10px 0 4px}
+.fare-estimate p{margin:4px 0 10px}.fare-estimate small{color:#a9b8c8;line-height:1.5}
 @media(max-width:520px){#rideMap{height:330px}.panel{padding:14px}}
 </style>
 </head>
@@ -32,7 +42,12 @@ button:disabled{opacity:.55;cursor:not-allowed}
 <section class="panel">
 <h1>Book a ride</h1><p id="signedInAs" class="muted"></p>
 <form id="bookRide">
-<label>Vehicle type</label><select id="rideVehicle" required><option value="bike">Motorbike</option><option value="car">Car</option></select>
+<label>Choose vehicle</label>
+<div class="vehicle-options" role="group" aria-label="Choose vehicle">
+<button type="button" class="vehicle-option selected" data-vehicle-choice="bike" aria-pressed="true"><span class="vehicle-icon">🏍️</span><strong>Motorbike</strong><small>Bike fare</small></button>
+<button type="button" class="vehicle-option" data-vehicle-choice="car" aria-pressed="false"><span class="vehicle-icon">🚗</span><strong>Car</strong><small>Car fare</small></button>
+</div>
+<select id="rideVehicle" required aria-label="Vehicle type" class="visually-hidden"><option value="bike">Motorbike</option><option value="car">Car</option></select>
 <p class="muted">Choose your pickup and destination on the map. The destination is optional for metered rides.</p>
 <h2>Choose locations</h2>
 <div class="map-tools">
@@ -49,6 +64,12 @@ button:disabled{opacity:.55;cursor:not-allowed}
 <button type="button" id="clearDestination" class="secondary">Clear destination</button>
 </div>
 <p id="routeInfo" class="muted" role="status">Road route will appear after both pins are selected.</p>
+<section id="passengerFareEstimate" class="fare-estimate" aria-live="polite">
+ <div class="fare-estimate-heading"><span>ESTIMATED FARE</span><span class="estimate-tag">Estimate only</span></div>
+ <strong id="estimateAmount" class="estimate-amount">—</strong>
+ <p id="estimateDetails" class="muted">Select your pickup and destination to calculate the road fare.</p>
+ <small>Final fare is calculated from the verified ride meter.</small>
+</section>
 <label>Pickup location</label><input id="pickup" required placeholder="Choose pickup on the map">
 <label>Destination (optional)</label><input id="destination" placeholder="Choose destination on the map">
 <button type="submit" id="requestRideButton">Request ride</button>
@@ -84,6 +105,11 @@ button:disabled{opacity:.55;cursor:not-allowed}
   updateInput(which,label,latlng.lat,latlng.lng);
  }
  map.on('click',e=>{putPin(target,e.latlng,target==='pickup'?'Pickup pin':'Destination pin');if(target==='pickup')setTarget('destination');});
+ document.querySelectorAll('[data-vehicle-choice]').forEach(button=>button.addEventListener('click',()=>{
+  $('rideVehicle').value=button.dataset.vehicleChoice;
+  document.querySelectorAll('[data-vehicle-choice]').forEach(option=>{const selected=option===button;option.classList.toggle('selected',selected);option.setAttribute('aria-pressed',String(selected));});
+  $('rideVehicle').dispatchEvent(new Event('change',{bubbles:true}));
+ }));
  $('choosePickup').addEventListener('click',()=>setTarget('pickup'));
  $('chooseDestination').addEventListener('click',()=>setTarget('destination'));
  async function drawRoute(){

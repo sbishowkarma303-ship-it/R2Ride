@@ -339,6 +339,12 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
     values.forEach(([label,value])=>{const line=document.createElement('p');line.className='driver-profile-line';const strong=document.createElement('strong');strong.textContent=label+': ';line.append(strong,document.createTextNode(String(value).trim()||'Not set'));profileBox.append(line);});
    }
   }
+  if(ridesQ.error){
+   const message='Could not load ride statistics: '+ridesQ.error.message;
+   const stats=$('driverStats');if(stats)stats.textContent=message;
+   status('dStatus',message,true);
+   return;
+  }
   const rides=ridesQ.data||[];
   window.driverRideCache=rides;
   setupDriverEarningsControls();
@@ -375,7 +381,8 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
   const online=$('onlineState'),toggle=$('toggleOnline');
   if(online)online.textContent='Status: '+(d.data?.is_online?'Online':'Offline');
   if(toggle){toggle.disabled=!approved;toggle.textContent=d.data?.is_online?'Go offline':'Go online';toggle.onclick=async()=>{toggle.disabled=true;const {error}=await db.rpc('driver_set_online',{p_is_online:!d.data?.is_online});status('dStatus',error?.message||'Availability updated.',!!error);await loadDriver();};}
-  await loadDriverDashboardSummary();
+  try{await loadDriverDashboardSummary();}
+  catch(error){status('dStatus','Dashboard data could not load: '+(error?.message||'Unexpected error'),true);}
   if($('driverMap'))initDriverMap();
   if($('refreshDriverLocation'))$('refreshDriverLocation').onclick=requestDriverLocation;
   if($('driverSosAlerts')){await loadDriverSosAlerts();if(!window.r2rideDriverSosPoll)window.r2rideDriverSosPoll=setInterval(loadDriverSosAlerts,10000);}
@@ -416,7 +423,11 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
   const refresh=$('refreshRequests');if(refresh)refresh.disabled=true;
   const available=await db.rpc('driver_available_rides');
   queue.replaceChildren();
-  if(available.error){queue.textContent='Requests could not load: '+available.error.message;if(refresh)refresh.disabled=false;return;}
+  if(available.error){
+   queue.textContent='Ride requests are temporarily unavailable: '+available.error.message+'. Tap Refresh requests to retry.';
+   status('dStatus','Ride request permission check failed. Please refresh after the database permission update.',true);
+   if(refresh)refresh.disabled=false;return;
+  }
   const rows=available.data||[];
   let fareById={};
   if(rows.length){const details=await db.from('rides').select('id,pickup_text,destination_text,fare_base_snapshot_npr,fare_per_km_snapshot_npr').in('id',rows.map(r=>r.ride_id));if(!details.error)(details.data||[]).forEach(r=>fareById[r.id]=r);}

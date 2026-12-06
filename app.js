@@ -476,8 +476,11 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
  function startRideGpsTracking(rideId){
   if(!rideId||!navigator.geolocation){status('dStatus','Allow location access on this device to record the ride meter.',true);return;}
   if(gpsRideId===rideId&&gpsWatchId!==null)return;
+  const continuingSameRide=gpsRideId===rideId;
   stopRideGpsWatch();
-  gpsRideId=rideId;gpsLastRecordedAt=0;gpsBuffer=[];
+  gpsRideId=rideId;
+  // Preserve pending samples when restarting GPS after a failed completion attempt.
+  if(!continuingSameRide){gpsLastRecordedAt=0;gpsBuffer=[];}
   status('dStatus','Recording ride GPS. Keep location enabled until the ride is completed.');
   gpsWatchId=navigator.geolocation.watchPosition(position=>{
    const c=position.coords,now=Date.now();

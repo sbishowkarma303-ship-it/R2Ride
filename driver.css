@@ -41,3 +41,16 @@ input,select,textarea{box-sizing:border-box;width:100%;padding:12px;border-radiu
 .driver-nav .nav-icon{display:inline-block!important}
 .driver-main{padding-top:28px}
 @media(max-width:680px){.driver-sidebar{padding:0!important}.driver-menu-toggle{top:10px!important;right:10px!important}.driver-sidebar.menu-open .driver-nav{top:58px!important;right:10px!important;width:min(290px,calc(100vw - 20px))!important;max-height:calc(100vh - 72px)!important}.driver-main{padding-top:20px}}
+
+/* Driver home: focus on accepting rides */
+.driver-availability-row,.driver-section-heading{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.driver-availability-row h2,.driver-section-heading h2{margin:0 0 5px}
+.driver-availability-row p,.driver-section-heading p{margin:0}
+.driver-availability-panel,.driver-requests-panel{border-color:#ff741766}
+.driver-availability-panel #toggleOnline{min-width:118px}
+.driver-requests-panel #availableRides article{background:#0b1e31;border:1px solid #36516b!important;border-radius:13px!important;margin:12px 0!important;padding:15px!important}
+.driver-requests-panel #availableRides article h3{margin:0 0 10px;color:#ff9a50;font-size:17px}
+.driver-requests-panel #availableRides article p{margin:7px 0;color:#e5edf5}
+.driver-requests-panel #availableRides article button{margin-top:8px;min-width:145px}
+.driver-map-panel{margin-top:17px}
+@media(max-width:480px){.driver-availability-row,.driver-section-heading{align-items:stretch;flex-direction:column}.driver-availability-row button,.driver-section-heading button{width:100%}}

@@ -95,15 +95,15 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
   box.dataset.key=key;
   const requestKey=key;
   const show=(amount,details)=>{if(box.dataset.key!==requestKey)return;if(amountEl)amountEl.textContent=amount;if(detailsEl)detailsEl.textContent=details;};
-  if(!pickup){show('—','Select your pickup on the map. Destination is optional for a metered ride.');return;}
-  show('Calculating…','Calculating the estimated road fare for your selected vehicle.');
+  show('Loading…','Getting the current fare for your selected vehicle.');
   const rule=await db.from('fare_rules').select('base_fare_npr,per_km_fare_npr,is_active').eq('vehicle_type',vehicle).eq('is_active',true).maybeSingle();
   if(box.dataset.key!==requestKey)return;
   if(rule.error||!rule.data){show('Unavailable','The selected vehicle fare is not available right now.');return;}
   const result=await estimateRide({pickup_text:pickup,destination_text:destination,fare_base_snapshot_npr:rule.data.base_fare_npr,fare_per_km_snapshot_npr:rule.data.per_km_fare_npr});
   if(box.dataset.key!==requestKey)return;
   if(result.amount==null){show('Unavailable',result.text);return;}
-  show('NPR '+Math.round(result.amount).toLocaleString('en-NP'),destination?result.km.toFixed(2)+' road km · '+(vehicle==='car'?'Car':'Motorbike')+' · Estimate only':'Base fare only · Add a destination for a road-distance estimate');
+  const details=destination&&pickup?result.km.toFixed(2)+' road km · '+(vehicle==='car'?'Car':'Motorbike')+' · Estimate only':'Base fare only · Select pickup and destination pins for a road-distance estimate';
+  show('NPR '+Math.round(result.amount).toLocaleString('en-NP'),details);
  }
  async function appendDriverEstimate(card,ride){
   const p=document.createElement('p');p.className='muted';p.textContent='Calculating estimated fare…';card.append(p);

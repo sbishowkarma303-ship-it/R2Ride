@@ -78,9 +78,12 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
   if(!to)return {text:'Estimated fare: NPR '+Math.round(base)+' (base fare; destination not set)',amount:base};
   if(!from)return {text:'Select pickup and destination pins to estimate fare.',amount:null};
   try{
-   const url=ESTIMATE_OSRM+'/route/v1/driving/'+from.lng+','+from.lat+';'+to.lng+','+to.lat+'?overview=false';
-   const response=await fetch(url);if(!response.ok)throw new Error('route unavailable');
-   const data=await response.json();if(data.code!=='Ok'||!data.routes?.length)throw new Error('route unavailable');
+   const path='/route/v1/driving/'+from.lng+','+from.lat+';'+to.lng+','+to.lat+'?overview=false';
+   let data=null,lastError=null;
+   for(const endpoint of [ESTIMATE_OSRM,'https://router.project-osrm.org']){
+    try{const response=await fetch(endpoint+path,{signal:AbortSignal.timeout(9000)});if(!response.ok)throw new Error('Routing service HTTP '+response.status);const result=await response.json();if(result.code!=='Ok'||!result.routes?.length)throw new Error(result.message||'No road route found');data=result;break;}catch(error){lastError=error;}
+   }
+   if(!data)throw new Error(lastError?.message||'Road routing services are unavailable');
    const km=data.routes[0].distance/1000,amount=Math.round(base+perKm*km);
    return {text:'Estimated fare: NPR '+amount.toLocaleString('en-NP')+' · '+km.toFixed(2)+' road km (estimate only)',amount,km};
   }catch(e){return {text:'Fare estimate unavailable — road route could not be calculated.',amount:null};}

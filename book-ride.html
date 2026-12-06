@@ -94,8 +94,12 @@ button:disabled{opacity:.55;cursor:not-allowed}
  function formatPlace(label,lat,lng){return label+' ('+Number(lat).toFixed(6)+', '+Number(lng).toFixed(6)+')';}
  function updateInput(which,label,lat,lng){
   const text=formatPlace(label,lat,lng);
-  if(which==='pickup'){$('pickup').value=text;pickupPoint={lat:Number(lat),lng:Number(lng),label};}
-  else{$('destination').value=text;destinationPoint={lat:Number(lat),lng:Number(lng),label};}
+  const field=which==='pickup'?'pickup':'destination';
+  $(field).value=text;
+  $(field).dispatchEvent(new Event('input',{bubbles:true}));
+  $(field).dispatchEvent(new Event('change',{bubbles:true}));
+  if(which==='pickup')pickupPoint={lat:Number(lat),lng:Number(lng),label};
+  else destinationPoint={lat:Number(lat),lng:Number(lng),label};
   drawRoute();
  }
  function putPin(which,latlng,label){
@@ -131,11 +135,14 @@ button:disabled{opacity:.55;cursor:not-allowed}
   const q=$('placeSearch').value.trim();if(!q)return;
   $('searchResults').textContent='Searching Nepal…';
   try{
-   const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=np&limit=6&q='+encodeURIComponent(q));
+   const center=map.getCenter(),bounds=map.getBounds();
+   const viewbox=[bounds.getWest(),bounds.getNorth(),bounds.getEast(),bounds.getSouth()].join(',');
+   const params=new URLSearchParams({format:'jsonv2',countrycodes:'np',limit:'12',addressdetails:'1',namedetails:'1',dedupe:'1', 'accept-language':'en',layer:'address,poi,manmade',viewbox,q:q+', Nepal'});
+   const r=await fetch('https://nominatim.openstreetmap.org/search?'+params.toString());
    if(!r.ok)throw new Error('Search service returned HTTP '+r.status);
    const rows=await r.json();const box=$('searchResults');box.replaceChildren();
    if(!rows.length){box.textContent='No Nepal locations found. Try a nearby town or landmark.';return;}
-   rows.forEach(place=>{const b=document.createElement('button');b.type='button';b.textContent=place.display_name;b.addEventListener('click',()=>{const p={lat:Number(place.lat),lng:Number(place.lon)};putPin(target,p,place.display_name.split(',').slice(0,2).join(','));map.setView(p,16);box.replaceChildren();$('placeSearch').value='';if(target==='pickup')setTarget('destination');});box.append(b);});
+   rows.forEach(place=>{const b=document.createElement('button');b.type='button';const kind=place.type||place.class||'place';const shortName=place.name||place.namedetails?.name||place.display_name.split(',')[0];b.textContent=shortName+' · '+kind+' — '+place.display_name;b.addEventListener('click',()=>{const p={lat:Number(place.lat),lng:Number(place.lon)};putPin(target,p,shortName);map.setView(p,17);box.replaceChildren();$('placeSearch').value='';if(target==='pickup')setTarget('destination');});box.append(b);});
   }catch(e){$('searchResults').textContent='Place search failed: '+e.message;}
  }
  $('useMyLocation').addEventListener('click',()=>{

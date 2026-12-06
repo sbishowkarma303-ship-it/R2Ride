@@ -121,13 +121,22 @@ button:disabled{opacity:.55;cursor:not-allowed}
   if(!pickupPoint||!destinationPoint){$('routeInfo').textContent='Select both pins to preview the road route. Destination can be left blank for a metered ride.';return;}
   $('routeInfo').textContent='Finding the road route…';
   try{
-   const url=OSRM_BASE+'/route/v1/driving/'+pickupPoint.lng+','+pickupPoint.lat+';'+destinationPoint.lng+','+destinationPoint.lat+'?overview=full&geometries=geojson';
-   const response=await fetch(url);if(!response.ok)throw new Error('OSRM returned HTTP '+response.status);
-   const data=await response.json();if(data.code!=='Ok'||!data.routes?.length)throw new Error(data.message||'No road route found');
+   const path='/route/v1/driving/'+pickupPoint.lng+','+pickupPoint.lat+';'+destinationPoint.lng+','+destinationPoint.lat+'?overview=full&geometries=geojson';
+   let data=null,lastError=null;
+   for(const endpoint of [OSRM_BASE,'https://router.project-osrm.org']){
+    try{
+     const response=await fetch(endpoint+path,{signal:AbortSignal.timeout(9000)});
+     if(!response.ok)throw new Error('Routing service HTTP '+response.status);
+     const result=await response.json();
+     if(result.code!=='Ok'||!result.routes?.length)throw new Error(result.message||'No road route found');
+     data=result;break;
+    }catch(error){lastError=error;}
+   }
+   if(!data)throw new Error(lastError?.message||'Both road-routing services are unavailable');
    const route=data.routes[0];routeLayer=L.geoJSON(route.geometry,{style:{color:'#ff7417',weight:5,opacity:.9}}).addTo(map);
    map.fitBounds(routeLayer.getBounds(),{padding:[25,25]});
    $('routeInfo').textContent='Road route preview: '+(route.distance/1000).toFixed(2)+' km · estimated drive '+Math.round(route.duration/60)+' min. Final fare uses the verified ride meter.';
-  }catch(e){$('routeInfo').textContent='Pins are saved, but road route preview is unavailable: '+e.message+'. Check that your R2Ride OSRM server and Tailscale Funnel are running.';}
+  }catch(e){$('routeInfo').textContent='Pins are saved, but road route preview is unavailable: '+e.message+'. Your local OSRM and public routing service could not provide a route. Pins are still saved.';}
  }
  $('searchPlace').addEventListener('click',searchPlaces);
  $('placeSearch').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();searchPlaces();}});

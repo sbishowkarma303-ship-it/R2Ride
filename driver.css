@@ -18,3 +18,13 @@ input,select,textarea{box-sizing:border-box;width:100%;padding:12px;border-radiu
 @media(max-width:900px){.driver-app{grid-template-columns:190px minmax(0,1fr)}.driver-sidebar{padding:18px 10px}.driver-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:680px){.driver-app{display:block}.driver-sidebar{position:static;padding:12px;gap:10px;border-right:0;border-bottom:1px solid var(--d-line)}.driver-brand{font-size:21px}.driver-identity{display:none}.driver-nav{display:flex;overflow-x:auto;padding:2px 0 7px;gap:6px}.driver-nav a{white-space:nowrap;padding:9px 11px;background:#10243a;border:1px solid #29445e}.driver-nav .nav-icon{display:none}.driver-sidebar-foot{display:none}.driver-main{padding:20px 13px 32px}.driver-grid{grid-template-columns:1fr}.driver-heading{align-items:flex-start;flex-direction:column}.driver-map-tools{align-items:stretch;flex-direction:column}.driver-map-tools button{width:100%}}
 @media(max-width:380px){.driver-stats{grid-template-columns:1fr 1fr}.driver-panel{padding:14px}}
+
+/* Compact driver navigation: all sections live inside the three-line menu */
+.driver-sidebar{position:relative;z-index:20}
+.driver-menu-toggle{display:flex;align-items:center;gap:10px;width:100%;padding:12px 14px!important;border:1px solid var(--d-line)!important;border-radius:11px!important;background:#10243a!important;color:#f5f8fc!important;text-align:left;font-weight:800}
+.driver-menu-glyph{font-size:22px;line-height:1;color:var(--d-orange)}
+.driver-nav{display:none}
+.driver-sidebar.menu-open .driver-nav{display:grid;position:absolute;top:100%;left:12px;right:12px;max-height:min(72vh,620px);overflow-y:auto;padding:10px;background:#0b1c2d;border:1px solid var(--d-line);border-radius:14px;box-shadow:0 18px 42px #0009;z-index:50}
+.driver-sidebar.menu-open .driver-nav a{padding:12px}
+@media(min-width:681px){.driver-sidebar.menu-open .driver-nav{left:14px;right:14px}}
+@media(max-width:680px){.driver-sidebar{display:flex}.driver-menu-toggle{width:100%}.driver-sidebar.menu-open .driver-nav{left:12px;right:12px;top:calc(100% - 2px)}}

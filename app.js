@@ -25,8 +25,8 @@
  db.auth.onAuthStateChange((event)=>{if(event==='PASSWORD_RECOVERY'&&$('pResetForm')){$('pForgotForm')?.classList.add('hidden');$('pResetForm').classList.remove('hidden');status('pStatus','Choose a new password for your passenger account.');}});
 
  async function ensureDriverApplication(){await current();if(profile?.role!=='driver'){status('dStatus','This account is not registered as a driver.',true);return false;}const existing=await db.from('driver_details').select('user_id').eq('user_id',user.id).maybeSingle();if(existing.error){status('dStatus','Could not check your driver application: '+existing.error.message,true);return false;}if(existing.data)return true;const m=user.user_metadata||{};const required=['vehicle_type','vehicle_make','vehicle_model','vehicle_year','vehicle_color','plate_number','license_number'];if(required.some(k=>m[k]===undefined||m[k]===null||String(m[k]).trim()==='')){status('dStatus','Your driver profile is incomplete. Please contact R2Ride admin to complete your application.',true);return false;}const {error}=await db.from('driver_details').insert({user_id:user.id,vehicle_type:m.vehicle_type,vehicle_make:m.vehicle_make,vehicle_model:m.vehicle_model,vehicle_year:Number(m.vehicle_year),vehicle_color:m.vehicle_color,plate_number:m.plate_number,license_number:m.license_number,verification_status:'pending',is_online:false});if(error){status('dStatus','Application could not be saved: '+error.message,true);return false;}return true;}
-listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.auth.signInWithPassword({email:v('dEmail'),password:$('dPassword').value});if(error){status('dStatus',error.message,true);return;}if(await ensureDriverApplication())location.reload();});
- listen('dRegister','submit',async e=>{e.preventDefault();if($('dRegPassword').value!==$('dConfirmPassword').value){status('dStatus','Passwords do not match.',true);return;}const year=Number(v('dYear'));if(!Number.isInteger(year)||year<1980||year>new Date().getFullYear()){status('dStatus','Enter a valid vehicle manufacturing year.',true);return;}const metadata={full_name:v('dName'),phone:v('dPhone'),role:'driver',vehicle_type:v('dVehicleType'),vehicle_make:v('dMake'),vehicle_model:v('dModel'),vehicle_year:year,vehicle_color:v('dColor'),plate_number:v('dPlate'),license_number:v('dLicense')};const {data,error}=await db.auth.signUp({email:v('dRegEmail'),password:$('dRegPassword').value,options:{data:metadata,emailRedirectTo:'https://sbishowkarma303-ship-it.github.io/R2Ride/driver.html'}});if(error){status('dStatus','Registration failed: '+error.message,true);return;}if(!data.user){status('dStatus','Account created. Confirm your email, then sign in to submit your driver application.');return;}if(!data.session){status('dStatus','Account created. Confirm your email, then sign in. Your vehicle and driver details are saved with your registration.');return;}if(await ensureDriverApplication())status('dStatus','Application submitted successfully. R2Ride admin will contact you to request and review your documents. Your account remains pending until admin approval.');});
+listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.auth.signInWithPassword({email:v('dEmail'),password:$('dPassword').value});if(error){status('dStatus',error.message,true);return;}if(await ensureDriverApplication())location.href='driver-dashboard.html';});
+ listen('dRegister','submit',async e=>{e.preventDefault();if($('dRegPassword').value!==$('dConfirmPassword').value){status('dStatus','Passwords do not match.',true);return;}const year=Number(v('dYear'));if(!Number.isInteger(year)||year<1980||year>new Date().getFullYear()){status('dStatus','Enter a valid vehicle manufacturing year.',true);return;}const metadata={full_name:v('dName'),phone:v('dPhone'),role:'driver',vehicle_type:v('dVehicleType'),vehicle_make:v('dMake'),vehicle_model:v('dModel'),vehicle_year:year,vehicle_color:v('dColor'),plate_number:v('dPlate'),license_number:v('dLicense')};const {data,error}=await db.auth.signUp({email:v('dRegEmail'),password:$('dRegPassword').value,options:{data:metadata,emailRedirectTo:'https://sbishowkarma303-ship-it.github.io/R2Ride/driver.html'}});if(error){status('dStatus','Registration failed: '+error.message,true);return;}if(!data.user){status('dStatus','Account created. Confirm your email, then sign in to submit your driver application.');return;}if(!data.session){status('dStatus','Account created. Confirm your email, then sign in. Your vehicle and driver details are saved with your registration.');return;}if(await ensureDriverApplication()){status('dStatus','Application submitted successfully. R2Ride admin will review your application. Your account remains pending until approval.');location.href='driver-dashboard.html';}});
  listen('adminLogin','submit',async e=>{e.preventDefault();const {error}=await db.auth.signInWithPassword({email:v('aEmail'),password:$('aPassword').value});if(error){status('aStatus',error.message,true);return;}await loadAdmin();});
  listen('adminForgot','click',async()=>{const email=v('aEmail');if(!email){status('aStatus','Enter your admin email first.',true);return;}const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});status('aStatus',error?.message||'Recovery email sent if the account exists. Open the newest email to set a new password.',!!error);});
  listen('adminResetForm','submit',async e=>{e.preventDefault();const password=$('adminNewPassword').value,confirm=$('adminConfirmPassword').value;if(password.length<8){status('aStatus','Use at least 8 characters.',true);return;}if(password!==confirm){status('aStatus','Passwords do not match.',true);return;}const {error}=await db.auth.updateUser({password});if(error){status('aStatus',error.message,true);return;}status('aStatus','Password updated. Sign in with your new password.');$('adminResetPanel').classList.add('hidden');$('adminLoginPanel').classList.remove('hidden');$('aPassword').value='';await db.auth.signOut();});
@@ -266,6 +266,7 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
   }
   const finalized=(rides||[]).filter(r=>r.status==='completed'&&r.fare_status==='finalized'&&r.completed_at&&Number.isFinite(Number(r.driver_earnings_npr))&&new Date(r.completed_at)>=start&&new Date(r.completed_at)<end);
   const total=finalized.reduce((sum,r)=>sum+Number(r.driver_earnings_npr||0),0);
+  if(!$('driverEarningsTotal'))return;
   $('driverEarningsTotal').textContent=formatNpr(total)+' · '+label;
   const breakdown=$('driverEarningsBreakdown');if(!breakdown)return;breakdown.replaceChildren();
   if(!finalized.length){breakdown.textContent='No finalized earnings in this period.';return;}
@@ -287,11 +288,9 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
   if(button)button.disabled=true;status('dStatus','Uploading your profile photo…');
   try{
    const ext=file.type==='image/png'?'png':file.type==='image/webp'?'webp':'jpg';
-   const path=user.id+'/profile.'+ext;
+   const path=user.id+'/profile-photo';
    const up=await db.storage.from('driver-avatars').upload(path,file,{upsert:true,contentType:file.type});
    if(up.error)throw up.error;
-   const update=await db.from('driver_details').update({profile_photo_path:path}).eq('user_id',user.id);
-   if(update.error)throw update.error;
    const url=db.storage.from('driver-avatars').getPublicUrl(path).data.publicUrl+'?v='+Date.now();
    $('driverProfilePhoto').src=url;input.value='';
    status('dStatus','Driver profile photo updated successfully.');
@@ -302,12 +301,11 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
  async function loadDriverDashboardSummary(){
   const [profileQ,detailsQ,ridesQ]=await Promise.all([
    db.from('profiles').select('full_name,email,phone').eq('id',user.id).maybeSingle(),
-   db.from('driver_details').select('vehicle_type,vehicle_make,vehicle_model,vehicle_year,vehicle_color,plate_number,verification_status,profile_photo_path').eq('user_id',user.id).maybeSingle(),
+   db.from('driver_details').select('vehicle_type,vehicle_make,vehicle_model,vehicle_year,vehicle_color,plate_number,verification_status').eq('user_id',user.id).maybeSingle(),
    db.from('rides').select('id,status,vehicle_type,pickup_text,destination_text,requested_at,completed_at,final_fare_npr,driver_earnings_npr,fare_status').eq('assigned_driver_id',user.id).order('requested_at',{ascending:false}).limit(1000)
   ]);
   const profileBox=$('driverProfileSummary');
-  const photoPath=detailsQ.data?.profile_photo_path;
-  if(photoPath){const photoUrl=db.storage.from('driver-avatars').getPublicUrl(photoPath).data.publicUrl;$('driverProfilePhoto').src=photoUrl;}
+  if($('driverProfilePhoto')){const files=await db.storage.from('driver-avatars').list(user.id,{limit:20});const photo=(files.data||[]).find(f=>f.name==='profile-photo');if(photo)$('driverProfilePhoto').src=db.storage.from('driver-avatars').getPublicUrl(user.id+'/profile-photo').data.publicUrl+'?v='+encodeURIComponent(photo.updated_at||photo.created_at||'');}
   if(profileBox){
    profileBox.replaceChildren();
    if(profileQ.error||detailsQ.error){profileBox.textContent='Could not load profile details.';}
@@ -347,37 +345,50 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
  $('saveDriverPhoto')?.addEventListener('click',saveDriverProfilePhoto);
  async function loadDriver(){
   if(!await current())return;
-  if(profile?.role!=='driver')return;
-  await loadDriverSosAlerts();
-  if(!window.r2rideDriverSosPoll)window.r2rideDriverSosPoll=setInterval(loadDriverSosAlerts,10000);
-  $('driverAuth')?.classList.add('hidden');$('driverArea')?.classList.remove('hidden');
-  initDriverMap();
-  $('driverWelcome').textContent='Welcome, '+profile.full_name;
-  await loadDriverDashboardSummary();
+  if(profile?.role!=='driver'){status('dStatus','This account is not registered as a driver.',true);return;}
+  const page=location.pathname.split('/').pop();
+  if(page==='driver.html'){location.replace('driver-dashboard.html');return;}
+  if($('driverWelcome'))$('driverWelcome').textContent='Welcome, '+(profile.full_name||'Driver');
   const d=await db.from('driver_details').select('verification_status,is_online').eq('user_id',user.id).maybeSingle();
+  if($('verificationStatus'))$('verificationStatus').textContent='Verification: '+(d.data?.verification_status||'application not found')+'. '+(d.data?.verification_status==='approved'?'You can go online when ready.':'Only approved drivers can receive rides.');
   const approved=d.data?.verification_status==='approved';
-  $('verificationStatus').textContent='Verification: '+(d.data?.verification_status||'application not found')+'. '+(approved?'You can go online when ready.':'Only approved drivers can receive rides.');
   const online=$('onlineState'),toggle=$('toggleOnline');
   if(online)online.textContent='Status: '+(d.data?.is_online?'Online':'Offline');
-  if(toggle){toggle.disabled=!approved;toggle.textContent=d.data?.is_online?'Go offline':'Go online';toggle.onclick=async()=>{const {error}=await db.rpc('driver_set_online',{p_is_online:!d.data?.is_online});status('dStatus',error?.message||'Availability updated.',!!error);loadDriver();};}
-  await loadDriverRequests();
-  if(!window.r2rideDriverRequestPoll)window.r2rideDriverRequestPoll=setInterval(loadDriverRequests,5000);
-  const q=await db.from('rides').select('*').eq('assigned_driver_id',user.id).in('status',['received','accepted','arrived','in_progress','completed']).order('requested_at',{ascending:false}).limit(20);
-  const box=$('driverRides');if(!box)return;box.replaceChildren();
-  const gpsActiveRide=(q.data||[]).find(r=>r.status==='in_progress');
-  const mapRide=(q.data||[]).find(r=>['received','accepted','arrived','in_progress'].includes(r.status));
-  setDriverMapRide(mapRide||null);
+  if(toggle){toggle.disabled=!approved;toggle.textContent=d.data?.is_online?'Go offline':'Go online';toggle.onclick=async()=>{toggle.disabled=true;const {error}=await db.rpc('driver_set_online',{p_is_online:!d.data?.is_online});status('dStatus',error?.message||'Availability updated.',!!error);await loadDriver();};}
+  await loadDriverDashboardSummary();
+  if($('driverMap'))initDriverMap();
+  if($('driverSosAlerts')){await loadDriverSosAlerts();if(!window.r2rideDriverSosPoll)window.r2rideDriverSosPoll=setInterval(loadDriverSosAlerts,10000);}
+  if($('availableRides')){await loadDriverRequests();if(!window.r2rideDriverRequestPoll)window.r2rideDriverRequestPoll=setInterval(loadDriverRequests,5000);}
+  const q=await db.from('rides').select('*').eq('assigned_driver_id',user.id).in('status',['received','accepted','arrived','in_progress','completed']).order('requested_at',{ascending:false}).limit(1000);
+  const all=q.data||[];
+  const gpsActiveRide=all.find(r=>r.status==='in_progress');
+  const mapRide=all.find(r=>['received','accepted','arrived','in_progress'].includes(r.status));
+  if($('driverMap'))setDriverMapRide(mapRide||null);
   if(gpsActiveRide)startRideGpsTracking(gpsActiveRide.id);
   else if(gpsRideId&&gpsWatchId!==null)stopRideGpsWatch();
-  (q.data||[]).forEach(r=>{const el=document.createElement('article');const p=document.createElement('p');p.textContent=r.pickup_text+' · '+r.status;el.append(p);
-   if(r.status==='received'){const b=document.createElement('button');b.textContent='Accept';b.onclick=()=>advance(r.id,'accepted');el.append(b);}
-   else if(['accepted','arrived','in_progress'].includes(r.status)){const next={accepted:'arrived',arrived:'in_progress',in_progress:'completed'}[r.status];const b=document.createElement('button');b.textContent={arrived:'Arrived',in_progress:'Start',completed:'Complete'}[next];b.onclick=()=>advance(r.id,next);el.append(b);}
-   if(['received','accepted','arrived','in_progress'].includes(r.status))appendDriverEstimate(el,r);
-   if(r.status==='completed'){const fare=document.createElement('p');fare.dataset.driverFareFor=r.id;fare.style.fontWeight='600';fare.textContent=driverFareText(r);el.append(fare);}
-   if(['received','accepted','arrived','in_progress'].includes(r.status))showContact(r.id,'driverContact','driverContactName','driverCall','driverToggleChat','driverChat','driverMessages','driverSendMessage','driverMessageText','dStatus');
-   box.append(el);
-  });
-  if(!window.r2rideCompletedFarePoll)window.r2rideCompletedFarePoll=setInterval(refreshDriverCompletedFares,5000);
+  const box=$('driverRides');
+  if(box){
+   box.replaceChildren();
+   const active=all.filter(r=>['received','accepted','arrived','in_progress'].includes(r.status));
+   if(!active.length)box.textContent='No active rides right now.';
+   active.forEach(r=>{
+    const el=document.createElement('article');const p=document.createElement('p');
+    p.textContent=(r.pickup_text||'Pickup')+' → '+(r.destination_text||'Metered ride')+' · '+r.status;el.append(p);
+    if(r.status==='received'){const b=document.createElement('button');b.textContent='Accept';b.onclick=()=>advance(r.id,'accepted');el.append(b);}
+    else if(['accepted','arrived','in_progress'].includes(r.status)){const next={accepted:'arrived',arrived:'in_progress',in_progress:'completed'}[r.status];const b=document.createElement('button');b.textContent={arrived:'Arrived',in_progress:'Start',completed:'Complete'}[next];b.onclick=()=>advance(r.id,next);el.append(b);}
+    appendDriverEstimate(el,r);
+    if(['received','accepted','arrived','in_progress'].includes(r.status))showContact(r.id,'driverContact','driverContactName','driverCall','driverToggleChat','driverChat','driverMessages','driverSendMessage','driverMessageText','dStatus');
+    box.append(el);
+   });
+  }
+  if($('driverCompletedRides'))renderDriverCompletedRides(all);
+  if(!window.r2rideCompletedFarePoll&&$('driverRides'))window.r2rideCompletedFarePoll=setInterval(refreshDriverCompletedFares,5000);
+ }
+ function renderDriverCompletedRides(all){
+  const box=$('driverCompletedRides');if(!box)return;box.replaceChildren();
+  const completed=all.filter(r=>r.status==='completed');
+  if(!completed.length){box.textContent='No completed rides yet.';return;}
+  completed.forEach(r=>{const item=document.createElement('article');const p=document.createElement('p');p.textContent=(r.pickup_text||'Pickup')+' → '+(r.destination_text||'Metered ride')+' · '+new Date(r.completed_at||r.requested_at).toLocaleString();const amount=document.createElement('p');amount.textContent=r.fare_status==='finalized'?'Your earnings: NPR '+Math.round(Number(r.driver_earnings_npr||0)):'Earnings pending fare verification';item.append(p,amount);box.append(item);});
  }
  async function loadDriverRequests(){
   const queue=$('availableRides');if(!queue)return;

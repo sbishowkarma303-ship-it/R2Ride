@@ -23,7 +23,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
  .location-fields label{display:block}
  .location-fields input{width:100%;min-width:0;box-sizing:border-box}
  @media(max-width:520px){.location-fields{grid-template-columns:1fr 1fr;gap:7px}.location-fields input{font-size:13px;padding:10px 7px}}
-.search-row button{width:auto;min-width:90px;margin-top:0}
+.search-row button{width:auto;min-width:90px;margin-top:0}\n.location-action{grid-template-columns:1fr;margin:10px 0 8px}\n.location-action button{margin:0;min-height:46px}
 .result-list{max-height:150px;overflow:auto}
 .result-list button{margin:5px 0;text-align:left;background:#30485e;color:white}
 .target-active{outline:2px solid #ff7417}
@@ -63,9 +63,11 @@ button:disabled{opacity:.55;cursor:not-allowed}
 <label for="placeSearch">Search a place in Nepal</label>
 <div class="search-row"><input id="placeSearch" placeholder="e.g. Tansen, Palpa"><button type="button" id="searchPlace">Search</button></div>
 <div id="searchResults" class="result-list"></div>
+<div class="map-tools location-action">
+<button type="button" id="useMyLocation" class="secondary">◎ Use my current location</button>
+</div>
 <div id="rideMap" aria-label="Map to select pickup and destination"></div>
 <div class="map-tools">
-<button type="button" id="useMyLocation" class="secondary">Use my current location</button>
 <button type="button" id="clearDestination" class="secondary">Clear destination</button>
 </div>
 <p id="routeInfo" class="muted" role="status">Road route will appear after both pins are selected.</p>

@@ -88,6 +88,16 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
    return {text:'Estimated fare: NPR '+amount.toLocaleString('en-NP')+' · '+km.toFixed(2)+' road km (estimate only)',amount,km};
   }catch(e){return {text:'Fare estimate unavailable — road route could not be calculated.',amount:null};}
  }
+ let passengerFareRulesCache=null,passengerFareRulesPromise=null;
+ async function getPassengerFareRules(){
+  if(passengerFareRulesCache)return passengerFareRulesCache;
+  if(!passengerFareRulesPromise)passengerFareRulesPromise=db.from('fare_rules').select('vehicle_type,base_fare_npr,per_km_fare_npr,is_active').eq('is_active',true).then(result=>{
+   if(result.error)throw result.error;
+   const rules={};(result.data||[]).forEach(row=>{rules[row.vehicle_type]=row;});
+   passengerFareRulesCache=rules;return rules;
+  }).finally(()=>{passengerFareRulesPromise=null;});
+  return passengerFareRulesPromise;
+ }
  async function showPassengerFareEstimate(){
   const form=$('bookRide');if(!form||!user)return;
   const box=$('passengerFareEstimate');if(!box)return;
@@ -99,26 +109,21 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
   const requestKey=key;
   const show=(amount,details)=>{if(box.dataset.key!==requestKey)return;if(amountEl)amountEl.textContent=amount;if(detailsEl)detailsEl.textContent=details;};
   if(!pickup){show('—','Select your pickup pin. Then select your destination pin to calculate fare by road distance.');return;}
-  show('Calculating…','Getting the fare rate and measuring the road distance between your pins.');
+  show('Calculating…','Loading '+(vehicle==='car'?'car':'motorbike')+' fare and measuring road distance.');
   try{
-   const ruleRequest=db.from('fare_rules').select('base_fare_npr,per_km_fare_npr').eq('vehicle_type',vehicle).eq('is_active',true).maybeSingle();
-   const timeout=new Promise((_,reject)=>setTimeout(()=>reject(new Error('Fare rates are taking too long to load. Please refresh and try again.')),8000));
-   const rule=await Promise.race([ruleRequest,timeout]);
+   const rules=await getPassengerFareRules();
    if(box.dataset.key!==requestKey)return;
-   if(rule.error||!rule.data)throw new Error(rule.error?.message||'No active fare rate found for '+vehicle+'.');
-   const base=Number(rule.data.base_fare_npr),perKm=Number(rule.data.per_km_fare_npr);
+   const rule=rules[vehicle];
+   if(!rule)throw new Error('No active fare rate is configured for '+vehicle+'. Ask the administrator to check its fare rule.');
+   const base=Number(rule.base_fare_npr),perKm=Number(rule.per_km_fare_npr);
+   if(!Number.isFinite(base)||!Number.isFinite(perKm))throw new Error('The '+vehicle+' fare rule contains an invalid rate.');
    const from=rideCoords(pickup),to=rideCoords(destination);
    if(!from){show('Select pickup pin','Choose your pickup on the map to calculate the distance.');return;}
    if(!to){show('NPR '+Math.round(base).toLocaleString('en-NP'),'Base fare only · Choose a destination to calculate the road-distance fare.');return;}
-   const routeUrl=ESTIMATE_OSRM+'/route/v1/driving/'+from.lng+','+from.lat+';'+to.lng+','+to.lat+'?overview=false';
-   const routeResponse=await Promise.race([fetch(routeUrl),new Promise((_,reject)=>setTimeout(()=>reject(new Error('OSRM road-distance service timed out.')),12000))]);
-   if(!routeResponse.ok)throw new Error('OSRM road-distance service returned HTTP '+routeResponse.status+'.');
-   const routeData=await routeResponse.json();
-   if(routeData.code!=='Ok'||!routeData.routes?.length)throw new Error(routeData.message||'No road route was found between these pins.');
+   const result=await estimateRide({pickup_text:pickup,destination_text:destination,fare_base_snapshot_npr:base,fare_per_km_snapshot_npr:perKm});
    if(box.dataset.key!==requestKey)return;
-   const km=routeData.routes[0].distance/1000;
-   const amount=Math.round(base+perKm*km);
-   show('NPR '+amount.toLocaleString('en-NP'),km.toFixed(2)+' km by road · '+(vehicle==='car'?'Car':'Motorbike')+' · NPR '+base+' base + NPR '+perKm+'/km');
+   if(result.amount==null)throw new Error(result.text);
+   show('NPR '+Math.round(result.amount).toLocaleString('en-NP'),result.km.toFixed(2)+' km by road · '+(vehicle==='car'?'Car':'Motorbike')+' · NPR '+base+' base + NPR '+perKm+'/km');
   }catch(error){
    show('Could not calculate',error.message||'Please check your internet and try again.');
   }

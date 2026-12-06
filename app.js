@@ -250,13 +250,64 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
  }
 
 
+
+ let driverEarningsMode='7days';
+ function formatNpr(n){return 'NPR '+Math.round(Number(n)||0).toLocaleString('en-IN');}
+ function renderDriverEarnings(rides){
+  const now=new Date(),year=Number($('driverEarningsYear')?.value||now.getFullYear()),monthValue=$('driverEarningsMonth')?.value;
+  let start,end,label;
+  if(driverEarningsMode==='month'&&monthValue!==''){
+   const month=Number(monthValue);start=new Date(year,month,1);end=new Date(year,month+1,1);label=new Intl.DateTimeFormat('en',{month:'long',year:'numeric'}).format(start);
+  }else{
+   const days=driverEarningsMode==='15days'?15:7;
+   end=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1);
+   start=new Date(end);start.setDate(start.getDate()-days);
+   label=days+' days';
+  }
+  const finalized=(rides||[]).filter(r=>r.status==='completed'&&r.fare_status==='finalized'&&r.completed_at&&Number.isFinite(Number(r.driver_earnings_npr))&&new Date(r.completed_at)>=start&&new Date(r.completed_at)<end);
+  const total=finalized.reduce((sum,r)=>sum+Number(r.driver_earnings_npr||0),0);
+  $('driverEarningsTotal').textContent=formatNpr(total)+' · '+label;
+  const breakdown=$('driverEarningsBreakdown');if(!breakdown)return;breakdown.replaceChildren();
+  if(!finalized.length){breakdown.textContent='No finalized earnings in this period.';return;}
+  const groups={};finalized.forEach(r=>{const key=new Date(r.completed_at).toLocaleDateString();groups[key]=(groups[key]||0)+Number(r.driver_earnings_npr||0);});
+  Object.entries(groups).sort((a,b)=>new Date(a[0])-new Date(b[0])).forEach(([day,amount])=>{const row=document.createElement('div');row.className='driver-earnings-row';const date=document.createElement('span');date.textContent=day;const value=document.createElement('strong');value.textContent=formatNpr(amount);row.append(date,value);breakdown.append(row);});
+  const ridesLine=document.createElement('p');ridesLine.className='muted';ridesLine.textContent=finalized.length+' finalized ride(s)';breakdown.append(ridesLine);
+ }
+ function setupDriverEarningsControls(){
+  const year=$('driverEarningsYear'),month=$('driverEarningsMonth');if(year&&!year.options.length){const current=new Date().getFullYear();for(let y=current;y>=current-5;y--){const o=document.createElement('option');o.value=String(y);o.textContent=String(y);year.append(o);}year.value=String(current);}
+  $('driver7Days')?.addEventListener('click',()=>{driverEarningsMode='7days';$('driver7Days').setAttribute('aria-pressed','true');$('driver15Days').setAttribute('aria-pressed','false');renderDriverEarnings(window.driverRideCache||[]);});
+  $('driver15Days')?.addEventListener('click',()=>{driverEarningsMode='15days';$('driver7Days').setAttribute('aria-pressed','false');$('driver15Days').setAttribute('aria-pressed','true');renderDriverEarnings(window.driverRideCache||[]);});
+  month?.addEventListener('change',()=>{if(month.value!==''){driverEarningsMode='month';$('driver7Days').setAttribute('aria-pressed','false');$('driver15Days').setAttribute('aria-pressed','false');}else{driverEarningsMode='7days';$('driver7Days').setAttribute('aria-pressed','true');$('driver15Days').setAttribute('aria-pressed','false');}renderDriverEarnings(window.driverRideCache||[]);});
+  year?.addEventListener('change',()=>{if(month?.value!=='')renderDriverEarnings(window.driverRideCache||[]);});
+ }
+ async function saveDriverProfilePhoto(){
+  const input=$('driverPhotoUpload'),file=input?.files?.[0],button=$('saveDriverPhoto');
+  if(!file){status('dStatus','Choose a profile photo first.',true);return;}
+  if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>3145728){status('dStatus','Choose a JPG, PNG or WebP image smaller than 3 MB.',true);return;}
+  if(button)button.disabled=true;status('dStatus','Uploading your profile photo…');
+  try{
+   const ext=file.type==='image/png'?'png':file.type==='image/webp'?'webp':'jpg';
+   const path=user.id+'/profile.'+ext;
+   const up=await db.storage.from('driver-avatars').upload(path,file,{upsert:true,contentType:file.type});
+   if(up.error)throw up.error;
+   const update=await db.from('driver_details').update({profile_photo_path:path}).eq('user_id',user.id);
+   if(update.error)throw update.error;
+   const url=db.storage.from('driver-avatars').getPublicUrl(path).data.publicUrl+'?v='+Date.now();
+   $('driverProfilePhoto').src=url;input.value='';
+   status('dStatus','Driver profile photo updated successfully.');
+  }catch(e){status('dStatus','Photo upload failed: '+(e.message||'Please try again.'),true);}
+  finally{if(button)button.disabled=false;}
+ }
+
  async function loadDriverDashboardSummary(){
   const [profileQ,detailsQ,ridesQ]=await Promise.all([
    db.from('profiles').select('full_name,email,phone').eq('id',user.id).maybeSingle(),
-   db.from('driver_details').select('vehicle_type,vehicle_make,vehicle_model,vehicle_year,vehicle_color,plate_number,verification_status').eq('user_id',user.id).maybeSingle(),
+   db.from('driver_details').select('vehicle_type,vehicle_make,vehicle_model,vehicle_year,vehicle_color,plate_number,verification_status,profile_photo_path').eq('user_id',user.id).maybeSingle(),
    db.from('rides').select('id,status,vehicle_type,pickup_text,destination_text,requested_at,completed_at,final_fare_npr,driver_earnings_npr,fare_status').eq('assigned_driver_id',user.id).order('requested_at',{ascending:false}).limit(1000)
   ]);
   const profileBox=$('driverProfileSummary');
+  const photoPath=detailsQ.data?.profile_photo_path;
+  if(photoPath){const photoUrl=db.storage.from('driver-avatars').getPublicUrl(photoPath).data.publicUrl;$('driverProfilePhoto').src=photoUrl;}
   if(profileBox){
    profileBox.replaceChildren();
    if(profileQ.error||detailsQ.error){profileBox.textContent='Could not load profile details.';}
@@ -271,6 +322,9 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
    }
   }
   const rides=ridesQ.data||[];
+  window.driverRideCache=rides;
+  setupDriverEarningsControls();
+  renderDriverEarnings(rides);
   const completed=rides.filter(r=>r.status==='completed');
   const cancelled=rides.filter(r=>r.status==='cancelled');
   const totalEarnings=completed.reduce((sum,r)=>sum+(r.fare_status==='finalized'?Number(r.driver_earnings_npr||0):0),0);
@@ -290,6 +344,7 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
   }
  }
 
+ $('saveDriverPhoto')?.addEventListener('click',saveDriverProfilePhoto);
  async function loadDriver(){
   if(!await current())return;
   if(profile?.role!=='driver')return;

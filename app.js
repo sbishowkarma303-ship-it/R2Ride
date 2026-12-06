@@ -453,13 +453,14 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
     const batch=gpsBuffer.slice(0,25);
     const {data,error}=await db.rpc('submit_ride_gps_samples',{p_ride_id:rideId,p_samples:batch});
     if(error){status('dStatus','GPS upload pending: '+error.message,true);return false;}
-    const sent=new Set(batch.map(s=>s.sample_no));
-    gpsBuffer=gpsBuffer.filter(s=>!sent.has(s.sample_no));
-    if(Number(data||0)===0&&gpsBuffer.length){
-     // Duplicate sample numbers are not expected; stop rather than silently discard points.
-     status('dStatus','GPS points were not accepted. Keep the ride open and retry.',true);
+    if(Number(data||0)<batch.length){
+     // Keep the complete batch: the server accepts idempotent retries and reports
+     // how many submitted sample numbers are now safely stored.
+     status('dStatus','GPS upload incomplete. Keeping points and retrying.',true);
      return false;
     }
+    const sent=new Set(batch.map(s=>s.sample_no));
+    gpsBuffer=gpsBuffer.filter(s=>!sent.has(s.sample_no));
    }
    return true;
   }catch(error){
@@ -477,20 +478,25 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
   if(gpsRideId===rideId&&gpsWatchId!==null)return;
   stopRideGpsWatch();
   gpsRideId=rideId;gpsLastRecordedAt=0;gpsBuffer=[];
+  window.r2rideGpsSampleNo=window.r2rideGpsSampleNo||{};
+  window.r2rideGpsSampleNo[rideId]=0;
   status('dStatus','Recording ride GPS. Keep location enabled until the ride is completed.');
   gpsWatchId=navigator.geolocation.watchPosition(position=>{
    const c=position.coords,now=Date.now();
    if(now-gpsLastRecordedAt<5000)return;
    if(!Number.isFinite(c.latitude)||!Number.isFinite(c.longitude)||!Number.isFinite(c.accuracy)||c.accuracy>50)return;
    gpsLastRecordedAt=now;
+   const sampleNo=++window.r2rideGpsSampleNo[rideId];
    gpsBuffer.push({
-    sample_no:Math.floor((position.timestamp||now)/1000),
+    sample_no:sampleNo,
     recorded_at:new Date(position.timestamp||now).toISOString(),
     latitude:c.latitude,longitude:c.longitude,accuracy_m:c.accuracy,
     speed_mps:Number.isFinite(c.speed)&&c.speed>=0?c.speed:null,
     heading_deg:Number.isFinite(c.heading)&&c.heading>=0&&c.heading<360?c.heading:null
    });
-   if(gpsBuffer.length>=3)flushRideGps(rideId);
+   // Upload each valid point promptly so a quick ride or page interruption
+   // is less likely to leave all GPS data only in browser memory.
+   flushRideGps(rideId);
   },error=>{
    const reason=error.code===1?'Location permission is denied. Allow location access in your browser.':error.code===2?'GPS location is unavailable. Move outdoors or enable device location.':'GPS timed out. Keep the ride open while location retries.';
    status('dStatus',reason,true);
@@ -501,6 +507,12 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
   if(next==='completed'){
    const first=await flushRideGps(id);
    if(!first){status('dStatus','Cannot complete yet: ride GPS points have not uploaded. Check internet/location and retry.',true);return;}
+   const countResult=await db.rpc('get_driver_ride_gps_sample_count',{p_ride_id:id});
+   if(countResult.error){status('dStatus','Could not confirm GPS samples: '+countResult.error.message,true);return;}
+   if(Number(countResult.data||0)<2){
+    status('dStatus','Cannot complete yet: at least two GPS points must be recorded. Keep the ride open and allow GPS to collect.',true);
+    return;
+   }
    stopRideGpsWatch();
    const second=await flushRideGps(id);
    if(!second){startRideGpsTracking(id);status('dStatus','Cannot complete yet: final GPS points are still pending. Retry in a moment.',true);return;}

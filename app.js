@@ -68,7 +68,7 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
  async function requirePassenger(){if(!await current()){location.href='login.html';return false;}if(profile?.role!=='passenger'){status('pStatus','This page is for passenger accounts.',true);return false;}return true;}
  const ESTIMATE_OSRM='https://desktop-ba45l71.tail596d34.ts.net';
  function rideCoords(text){
-  const m=String(text||'').match(/\\((-?\\d+(?:\\.\\d+)?),\\s*(-?\\d+(?:\\.\\d+)?)\\)\\s*$/);
+  const m=String(text||'').match(/\((-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)\)\s*$/);
   return m?{lat:Number(m[1]),lng:Number(m[2])}:null;
  }
  async function estimateRide(r){
@@ -95,15 +95,30 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
   box.dataset.key=key;
   const requestKey=key;
   const show=(amount,details)=>{if(box.dataset.key!==requestKey)return;if(amountEl)amountEl.textContent=amount;if(detailsEl)detailsEl.textContent=details;};
-  show('Loading…','Getting the current fare for your selected vehicle.');
-  const rule=await db.from('fare_rules').select('base_fare_npr,per_km_fare_npr,is_active').eq('vehicle_type',vehicle).eq('is_active',true).maybeSingle();
-  if(box.dataset.key!==requestKey)return;
-  if(rule.error||!rule.data){show('Unavailable','The selected vehicle fare is not available right now.');return;}
-  const result=await estimateRide({pickup_text:pickup,destination_text:destination,fare_base_snapshot_npr:rule.data.base_fare_npr,fare_per_km_snapshot_npr:rule.data.per_km_fare_npr});
-  if(box.dataset.key!==requestKey)return;
-  if(result.amount==null){show('Unavailable',result.text);return;}
-  const details=destination&&pickup?result.km.toFixed(2)+' road km · '+(vehicle==='car'?'Car':'Motorbike')+' · Estimate only':'Base fare only · Select pickup and destination pins for a road-distance estimate';
-  show('NPR '+Math.round(result.amount).toLocaleString('en-NP'),details);
+  if(!pickup){show('—','Select your pickup pin. Then select your destination pin to calculate fare by road distance.');return;}
+  show('Calculating…','Getting the fare rate and measuring the road distance between your pins.');
+  try{
+   const ruleRequest=db.from('fare_rules').select('base_fare_npr,per_km_fare_npr').eq('vehicle_type',vehicle).eq('is_active',true).maybeSingle();
+   const timeout=new Promise((_,reject)=>setTimeout(()=>reject(new Error('Fare rates are taking too long to load. Please refresh and try again.')),8000));
+   const rule=await Promise.race([ruleRequest,timeout]);
+   if(box.dataset.key!==requestKey)return;
+   if(rule.error||!rule.data)throw new Error(rule.error?.message||'No active fare rate found for '+vehicle+'.');
+   const base=Number(rule.data.base_fare_npr),perKm=Number(rule.data.per_km_fare_npr);
+   const from=rideCoords(pickup),to=rideCoords(destination);
+   if(!from){show('Select pickup pin','Choose your pickup on the map to calculate the distance.');return;}
+   if(!to){show('NPR '+Math.round(base).toLocaleString('en-NP'),'Base fare only · Choose a destination to calculate the road-distance fare.');return;}
+   const routeUrl=ESTIMATE_OSRM+'/route/v1/driving/'+from.lng+','+from.lat+';'+to.lng+','+to.lat+'?overview=false';
+   const routeResponse=await Promise.race([fetch(routeUrl),new Promise((_,reject)=>setTimeout(()=>reject(new Error('OSRM road-distance service timed out.')),12000))]);
+   if(!routeResponse.ok)throw new Error('OSRM road-distance service returned HTTP '+routeResponse.status+'.');
+   const routeData=await routeResponse.json();
+   if(routeData.code!=='Ok'||!routeData.routes?.length)throw new Error(routeData.message||'No road route was found between these pins.');
+   if(box.dataset.key!==requestKey)return;
+   const km=routeData.routes[0].distance/1000;
+   const amount=Math.round(base+perKm*km);
+   show('NPR '+amount.toLocaleString('en-NP'),km.toFixed(2)+' km by road · '+(vehicle==='car'?'Car':'Motorbike')+' · NPR '+base+' base + NPR '+perKm+'/km');
+  }catch(error){
+   show('Could not calculate',error.message||'Please check your internet and try again.');
+  }
  }
  async function appendDriverEstimate(card,ride){
   const p=document.createElement('p');p.className='muted';p.textContent='Calculating estimated fare…';card.append(p);

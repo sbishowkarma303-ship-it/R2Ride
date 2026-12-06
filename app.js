@@ -168,12 +168,94 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
    if(el)el.textContent=driverFareText(r);
   });
  }
+
+ const DRIVER_OSRM='https://desktop-ba45l71.tail596d34.ts.net';
+ let driverMap=null,driverMapMarker=null,driverTargetMarker=null,driverRouteLayer=null,driverMapWatch=null,driverMapRide=null,driverMapLastRouteAt=0;
+ function ridePoint(text){
+  if(!text)return null;
+  const m=String(text).match(/\((-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)\)\s*$/);
+  if(!m)return null;
+  const lat=Number(m[1]),lng=Number(m[2]);
+  return Number.isFinite(lat)&&Number.isFinite(lng)&&Math.abs(lat)<=90&&Math.abs(lng)<=180?{lat,lng}:null;
+ }
+ function initDriverMap(){
+  if(driverMap||!$('driverMap')||!window.L)return;
+  driverMap=L.map('driverMap').setView([27.86,83.55],12);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(driverMap);
+  driverMapMarker=L.circleMarker([27.86,83.55],{radius:8,color:'#fff',weight:2,fillColor:'#ff7417',fillOpacity:1}).bindPopup('Your current location').addTo(driverMap);
+  setTimeout(()=>driverMap.invalidateSize(),250);
+  if(navigator.geolocation){
+   driverMapWatch=navigator.geolocation.watchPosition(pos=>{
+    const here={lat:pos.coords.latitude,lng:pos.coords.longitude};
+    driverMapMarker.setLatLng([here.lat,here.lng]);
+    if(!driverMapRide)driverMap.setView([here.lat,here.lng],15);
+    refreshDriverMapRoute(false);
+   },err=>{
+    $('driverMapNote').textContent=err.code===1?'Location permission denied. Allow location in browser settings to see your live position.':'Waiting for GPS location. Enable device location and try outdoors.';
+   },{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
+  }
+ }
+ async function refreshDriverMapRoute(force){
+  if(!driverMap)return;
+  const ride=driverMapRide;
+  if(!ride)return;
+  const inProgress=ride.status==='in_progress';
+  const target=inProgress?ridePoint(ride.destination_text):ridePoint(ride.pickup_text);
+  if(!target){
+   $('driverMapNote').textContent=inProgress?'Destination coordinates are not saved in this ride. Your current location is shown.':'Pickup coordinates are not saved in this ride. Your current location is shown.';
+   if(driverRouteLayer){driverMap.removeLayer(driverRouteLayer);driverRouteLayer=null;}
+   return;
+  }
+  if(!driverMapMarker)return;
+  const here=driverMapMarker.getLatLng();
+  const now=Date.now();
+  if(!force&&now-driverMapLastRouteAt<12000)return;
+  driverMapLastRouteAt=now;
+  const label=inProgress?'Passenger destination':'Passenger pickup';
+  if(!driverTargetMarker)driverTargetMarker=L.marker([target.lat,target.lng]).addTo(driverMap);
+  else driverTargetMarker.setLatLng([target.lat,target.lng]);
+  driverTargetMarker.bindPopup(label);
+  $('driverMapNote').textContent=inProgress?'Route from your current position to the passenger destination.':'Route from your current position to the passenger pickup.';
+  const routePath='/route/v1/driving/'+here.lng+','+here.lat+';'+target.lng+','+target.lat+'?overview=full&geometries=geojson&steps=false';
+  let route=null,lastError=null;
+  for(const endpoint of [DRIVER_OSRM,'https://router.project-osrm.org']){
+   try{
+    const response=await fetch(endpoint+routePath,{signal:AbortSignal.timeout(9000)});
+    if(!response.ok)throw new Error('Routing service HTTP '+response.status);
+    const data=await response.json();
+    if(data.code!=='Ok'||!data.routes?.length)throw new Error(data.message||'No road route found');
+    route=data.routes[0];break;
+   }catch(e){lastError=e;}
+  }
+  if(!route){
+   $('driverMapNote').textContent='Could not load the road route. Your location and passenger pin remain visible.';
+   return;
+  }
+  const coords=route.geometry.coordinates.map(p=>[p[1],p[0]]);
+  if(driverRouteLayer)driverMap.removeLayer(driverRouteLayer);
+  driverRouteLayer=L.polyline(coords,{color:'#ff7417',weight:5,opacity:.9}).addTo(driverMap);
+  driverMap.fitBounds(L.latLngBounds(coords),{padding:[28,28],maxZoom:16});
+  $('driverMapNote').textContent=label+' · '+(route.distance/1000).toFixed(2)+' km by road · '+Math.round(route.duration/60)+' min estimated';
+ }
+ function setDriverMapRide(ride){
+  driverMapRide=ride||null;
+  if(!driverMap)return;
+  if(!ride){
+   $('driverMapNote').textContent='Your current location is shown. A passenger route will appear when a ride is assigned.';
+   if(driverTargetMarker){driverMap.removeLayer(driverTargetMarker);driverTargetMarker=null;}
+   if(driverRouteLayer){driverMap.removeLayer(driverRouteLayer);driverRouteLayer=null;}
+   return;
+  }
+  refreshDriverMapRoute(true);
+ }
+
  async function loadDriver(){
   if(!await current())return;
   if(profile?.role!=='driver')return;
   await loadDriverSosAlerts();
   if(!window.r2rideDriverSosPoll)window.r2rideDriverSosPoll=setInterval(loadDriverSosAlerts,10000);
   $('driverAuth')?.classList.add('hidden');$('driverArea')?.classList.remove('hidden');
+  initDriverMap();
   $('driverWelcome').textContent='Welcome, '+profile.full_name;
   const d=await db.from('driver_details').select('verification_status,is_online').eq('user_id',user.id).maybeSingle();
   const approved=d.data?.verification_status==='approved';
@@ -186,6 +268,8 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
   const q=await db.from('rides').select('*').eq('assigned_driver_id',user.id).in('status',['received','accepted','arrived','in_progress','completed']).order('requested_at',{ascending:false}).limit(20);
   const box=$('driverRides');if(!box)return;box.replaceChildren();
   const gpsActiveRide=(q.data||[]).find(r=>r.status==='in_progress');
+  const mapRide=(q.data||[]).find(r=>['received','accepted','arrived','in_progress'].includes(r.status));
+  setDriverMapRide(mapRide||null);
   if(gpsActiveRide)startRideGpsTracking(gpsActiveRide.id);
   else if(gpsRideId&&gpsWatchId!==null)stopRideGpsWatch();
   (q.data||[]).forEach(r=>{const el=document.createElement('article');const p=document.createElement('p');p.textContent=r.pickup_text+' · '+r.status;el.append(p);

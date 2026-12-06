@@ -249,6 +249,47 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
   refreshDriverMapRoute(true);
  }
 
+
+ async function loadDriverDashboardSummary(){
+  const [profileQ,detailsQ,ridesQ]=await Promise.all([
+   db.from('profiles').select('full_name,email,phone').eq('id',user.id).maybeSingle(),
+   db.from('driver_details').select('vehicle_type,vehicle_make,vehicle_model,vehicle_year,vehicle_color,plate_number,verification_status').eq('user_id',user.id).maybeSingle(),
+   db.from('rides').select('id,status,vehicle_type,pickup_text,destination_text,requested_at,completed_at,final_fare_npr,driver_earnings_npr,fare_status').eq('assigned_driver_id',user.id).order('requested_at',{ascending:false}).limit(1000)
+  ]);
+  const profileBox=$('driverProfileSummary');
+  if(profileBox){
+   profileBox.replaceChildren();
+   if(profileQ.error||detailsQ.error){profileBox.textContent='Could not load profile details.';}
+   else{
+    const p=profileQ.data||{},d=detailsQ.data||{};
+    const values=[
+     ['Name',p.full_name||'Not set'],['Email',p.email||user.email||'Not available'],['Phone',p.phone||'Not set'],
+     ['Vehicle',(d.vehicle_type||'')+' '+(d.vehicle_make||'')+' '+(d.vehicle_model||'')+' '+(d.vehicle_year||'')],
+     ['Colour',d.vehicle_color||'Not set'],['Number plate',d.plate_number||'Not set'],['Verification',d.verification_status||'Not available']
+    ];
+    values.forEach(([label,value])=>{const line=document.createElement('p');line.className='driver-profile-line';const strong=document.createElement('strong');strong.textContent=label+': ';line.append(strong,document.createTextNode(String(value).trim()||'Not set'));profileBox.append(line);});
+   }
+  }
+  const rides=ridesQ.data||[];
+  const completed=rides.filter(r=>r.status==='completed');
+  const cancelled=rides.filter(r=>r.status==='cancelled');
+  const totalEarnings=completed.reduce((sum,r)=>sum+(r.fare_status==='finalized'?Number(r.driver_earnings_npr||0):0),0);
+  const pending=completed.filter(r=>r.fare_status!=='finalized').length;
+  const stats=$('driverStats');
+  if(stats){
+   stats.replaceChildren();
+   [['Total rides',rides.length],['Completed',completed.length],['Cancelled',cancelled.length],['Your earnings','NPR '+Math.round(totalEarnings).toLocaleString('en-IN')]].forEach(([label,value])=>{const card=document.createElement('div');card.className='driver-stat';card.textContent=label;const strong=document.createElement('strong');strong.textContent=String(value);card.append(strong);stats.append(card);});
+  }
+  const earnings=$('driverEarningsTotal');
+  if(earnings)earnings.textContent='Finalized earnings: NPR '+Math.round(totalEarnings).toLocaleString('en-IN')+(pending?' · '+pending+' completed ride(s) still being verified':'');
+  const history=$('driverCompletedRides');
+  if(history){
+   history.replaceChildren();
+   if(!completed.length)history.textContent='No completed rides yet.';
+   completed.forEach(r=>{const item=document.createElement('article');const p=document.createElement('p');p.textContent=(r.pickup_text||'Pickup')+' → '+(r.destination_text||'Metered ride')+' · '+new Date(r.completed_at||r.requested_at).toLocaleString();const amount=document.createElement('p');amount.textContent=r.fare_status==='finalized'?'Your earnings: NPR '+Math.round(Number(r.driver_earnings_npr||0)):'Earnings pending fare verification';item.append(p,amount);history.append(item);});
+  }
+ }
+
  async function loadDriver(){
   if(!await current())return;
   if(profile?.role!=='driver')return;
@@ -257,6 +298,7 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
   $('driverAuth')?.classList.add('hidden');$('driverArea')?.classList.remove('hidden');
   initDriverMap();
   $('driverWelcome').textContent='Welcome, '+profile.full_name;
+  await loadDriverDashboardSummary();
   const d=await db.from('driver_details').select('verification_status,is_online').eq('user_id',user.id).maybeSingle();
   const approved=d.data?.verification_status==='approved';
   $('verificationStatus').textContent='Verification: '+(d.data?.verification_status||'application not found')+'. '+(approved?'You can go online when ready.':'Only approved drivers can receive rides.');

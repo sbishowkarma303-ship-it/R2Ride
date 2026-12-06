@@ -108,8 +108,9 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
   box.dataset.key=key;
   const requestKey=key;
   const show=(amount,details)=>{if(box.dataset.key!==requestKey)return;if(amountEl)amountEl.textContent=amount;if(detailsEl)detailsEl.textContent=details;};
-  if(!pickup){show('—','Select your pickup pin. Then select your destination pin to calculate fare by road distance.');return;}
-  show('Calculating…','Loading '+(vehicle==='car'?'car':'motorbike')+' fare and measuring road distance.');
+  if(!pickup){show('—','Select your pickup pin and destination pin to calculate the estimated fare.');return;}
+  if(!destination){show('—','Select your destination to calculate the estimated fare by road distance.');return;}
+  show('Calculating…','Calculating the road distance and estimated fare.');
   try{
    const rules=await getPassengerFareRules();
    if(box.dataset.key!==requestKey)return;
@@ -119,7 +120,7 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
    if(!Number.isFinite(base)||!Number.isFinite(perKm))throw new Error('The '+vehicle+' fare rule contains an invalid rate.');
    const from=rideCoords(pickup),to=rideCoords(destination);
    if(!from){show('Select pickup pin','Choose your pickup on the map to calculate the distance.');return;}
-   if(!to){show('NPR '+Math.round(base).toLocaleString('en-NP'),'Base fare only · Choose a destination to calculate the road-distance fare.');return;}
+   if(!to){show('—','Select your destination to calculate the estimated fare by road distance.');return;}
    const result=await estimateRide({pickup_text:pickup,destination_text:destination,fare_base_snapshot_npr:base,fare_per_km_snapshot_npr:perKm});
    if(box.dataset.key!==requestKey)return;
    if(result.amount==null)throw new Error(result.text);

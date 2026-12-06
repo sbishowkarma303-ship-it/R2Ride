@@ -123,7 +123,7 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
    const result=await estimateRide({pickup_text:pickup,destination_text:destination,fare_base_snapshot_npr:base,fare_per_km_snapshot_npr:perKm});
    if(box.dataset.key!==requestKey)return;
    if(result.amount==null)throw new Error(result.text);
-   show('NPR '+Math.round(result.amount).toLocaleString('en-NP'),result.km.toFixed(2)+' km by road · '+(vehicle==='car'?'Car':'Motorbike')+' · NPR '+base+' base + NPR '+perKm+'/km');
+   show('NPR '+Math.round(result.amount).toLocaleString('en-NP'),result.km.toFixed(2)+' km by road · '+(vehicle==='car'?'Car':'Motorbike')+' · Estimated fare');
   }catch(error){
    show('Could not calculate',error.message||'Please check your internet and try again.');
   }

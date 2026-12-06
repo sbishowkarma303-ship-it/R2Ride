@@ -178,6 +178,26 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
   const lat=Number(m[1]),lng=Number(m[2]);
   return Number.isFinite(lat)&&Number.isFinite(lng)&&Math.abs(lat)<=90&&Math.abs(lng)<=180?{lat,lng}:null;
  }
+ function requestDriverLocation(){
+  const note=$('driverMapNote'),button=$('refreshDriverLocation');
+  if(!navigator.geolocation){if(note)note.textContent='This browser does not support GPS location.';return;}
+  if(button){button.disabled=true;button.textContent='Updating location…';}
+  if(note)note.textContent='Requesting your current GPS position…';
+  navigator.geolocation.getCurrentPosition(pos=>{
+   const lat=pos.coords.latitude,lng=pos.coords.longitude;
+   if(driverMap&&driverMapMarker){
+    driverMapMarker.setLatLng([lat,lng]);
+    driverMap.setView([lat,lng],16);
+    refreshDriverMapRoute(true);
+   }
+   if(note)note.textContent='Location updated · Accuracy '+Math.round(pos.coords.accuracy)+' m · '+lat.toFixed(6)+', '+lng.toFixed(6);
+   if(button){button.disabled=false;button.textContent='Update my location';}
+  },err=>{
+   const message=err.code===1?'Location permission is blocked. Allow location for this website in your browser settings.':err.code===2?'GPS location is unavailable. Turn on device location and try again.':'GPS request timed out. Move outdoors and try again.';
+   if(note)note.textContent=message;
+   if(button){button.disabled=false;button.textContent='Try location again';}
+  },{enableHighAccuracy:true,maximumAge:0,timeout:20000});
+ }
  function initDriverMap(){
   if(driverMap||!$('driverMap')||!window.L)return;
   driverMap=L.map('driverMap').setView([27.86,83.55],12);
@@ -357,6 +377,7 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
   if(toggle){toggle.disabled=!approved;toggle.textContent=d.data?.is_online?'Go offline':'Go online';toggle.onclick=async()=>{toggle.disabled=true;const {error}=await db.rpc('driver_set_online',{p_is_online:!d.data?.is_online});status('dStatus',error?.message||'Availability updated.',!!error);await loadDriver();};}
   await loadDriverDashboardSummary();
   if($('driverMap'))initDriverMap();
+  if($('refreshDriverLocation'))$('refreshDriverLocation').onclick=requestDriverLocation;
   if($('driverSosAlerts')){await loadDriverSosAlerts();if(!window.r2rideDriverSosPoll)window.r2rideDriverSosPoll=setInterval(loadDriverSosAlerts,10000);}
   if($('availableRides')){await loadDriverRequests();if(!window.r2rideDriverRequestPoll)window.r2rideDriverRequestPoll=setInterval(loadDriverRequests,5000);}
   const q=await db.from('rides').select('*').eq('assigned_driver_id',user.id).in('status',['received','accepted','arrived','in_progress','completed']).order('requested_at',{ascending:false}).limit(1000);

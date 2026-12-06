@@ -80,7 +80,7 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
   try{
    const path='/route/v1/driving/'+from.lng+','+from.lat+';'+to.lng+','+to.lat+'?overview=false';
    let data=null,lastError=null;
-   for(const endpoint of [ESTIMATE_OSRM,'https://router.project-osrm.org']){
+   for(const endpoint of ['https://router.project-osrm.org',ESTIMATE_OSRM]){
     try{const response=await fetch(endpoint+path,{signal:AbortSignal.timeout(9000)});if(!response.ok)throw new Error('Routing service HTTP '+response.status);const result=await response.json();if(result.code!=='Ok'||!result.routes?.length)throw new Error(result.message||'No road route found');data=result;break;}catch(error){lastError=error;}
    }
    if(!data)throw new Error(lastError?.message||'Road routing services are unavailable');

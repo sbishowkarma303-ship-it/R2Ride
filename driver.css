@@ -54,3 +54,9 @@ input,select,textarea{box-sizing:border-box;width:100%;padding:12px;border-radiu
 .driver-requests-panel #availableRides article button{margin-top:8px;min-width:145px}
 .driver-map-panel{margin-top:17px}
 @media(max-width:480px){.driver-availability-row,.driver-section-heading{align-items:stretch;flex-direction:column}.driver-availability-row button,.driver-section-heading button{width:100%}}
+
+
+/* Logout is a visible final item inside the compact driver menu */
+.driver-nav .driver-nav-logout{display:flex!important;align-items:center!important;margin-top:6px!important;border-top:1px solid var(--d-line)!important;padding-top:14px!important;color:#ff9292!important;font-weight:800!important}
+.driver-nav .driver-nav-logout .nav-icon{color:#ff5366!important}
+.driver-nav .driver-nav-logout:hover{background:#3a1720!important}

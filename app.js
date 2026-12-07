@@ -402,7 +402,7 @@
     const el=document.createElement('article');const p=document.createElement('p');
     p.textContent=(r.pickup_text||'Pickup')+' → '+(r.destination_text||'Metered ride')+' · '+r.status;el.append(p);
     if(r.status==='received'){const b=document.createElement('button');b.textContent='Accept';b.onclick=()=>advance(r.id,'accepted');el.append(b);}
-    else if(['accepted','arrived','in_progress'].includes(r.status)){const next={accepted:'arrived',arrived:'in_progress',in_progress:'completed'}[r.status];const b=document.createElement('button');b.textContent={arrived:'Arrived',in_progress:'Start',completed:'Complete'}[next];b.onclick=()=>advance(r.id,next,b);el.append(b);}
+    else if(['accepted','arrived','in_progress'].includes(r.status)){const next={accepted:'arrived',arrived:'in_progress',in_progress:'completed'}[r.status];const b=document.createElement('button');b.textContent={arrived:'Arrived',in_progress:'Start',completed:'Complete'}[next];const feedback=document.createElement('p');feedback.className='ride-action-feedback';feedback.setAttribute('role','status');feedback.setAttribute('aria-live','polite');b.onclick=()=>advance(r.id,next,b,feedback);el.append(b,feedback);}
     appendDriverEstimate(el,r);
     if(['received','accepted','arrived','in_progress'].includes(r.status))showContact(r.id,'driverContact','driverContactName','driverCall','driverToggleChat','driverChat','driverMessages','driverSendMessage','driverMessageText','dStatus');
     box.append(el);
@@ -504,38 +504,43 @@
   },{enableHighAccuracy:true,maximumAge:0,timeout:20000});
   gpsFlushTimer=setInterval(()=>flushRideGps(rideId),15000);
  }
- async function advance(id,next,button){
+ async function advance(id,next,button,feedback){
   const originalLabel=button?.textContent||'';
-  let rideUpdated=false;
+  let requestSent=false;
+  const report=(message,bad=false)=>{
+   if(feedback){feedback.textContent=message;feedback.style.color=bad?'#ff9292':'#a9e6bd';}
+   status('dStatus',message,bad);
+  };
   if(button){button.disabled=true;button.textContent=next==='completed'?'Completing…':next==='in_progress'?'Starting…':'Updating…';}
   try{
    if(next==='completed'){
-    status('dStatus','Completing ride. Uploading any available GPS points…');
-    // Best-effort GPS flush only. Missing GPS must not block the driver's
-    // legitimate completion action; the fare worker will route incomplete
-    // GPS traces to manual review instead of inventing a distance or fare.
-    try{await flushRideGps(id);}catch(_){}
+    report('Completing ride…');
+    // Give any queued GPS upload a short opportunity, but never let a stalled
+    // GPS request block the status transition. The worker handles missing GPS
+    // through its existing review process.
+    try{await Promise.race([flushRideGps(id),new Promise(resolve=>setTimeout(resolve,2500))]);}catch(_){}
     stopRideGpsWatch();
    }
-   const {error}=await db.rpc('driver_update_ride',{p_ride_id:id,p_next_status:next});
-   if(error){
+   report('Saving ride status…');
+   requestSent=true;
+   const rpc= db.rpc('driver_update_ride',{p_ride_id:id,p_next_status:next});
+   const result=await Promise.race([rpc,new Promise((_,reject)=>setTimeout(()=>reject(new Error('The server did not respond within 15 seconds. Refresh My Rides before trying again; the server may still have processed the request.')),15000))]);
+   if(result.error){
     if(next==='completed')startRideGpsTracking(id);
-    status('dStatus','Could not update ride: '+error.message,true);
+    report('Could not complete ride: '+result.error.message,true);
     return;
    }
-   rideUpdated=true;
    if(next==='in_progress')startRideGpsTracking(id);
    if(next==='completed'){
-    stopRideGpsWatch();
-    gpsRideId=null;gpsBuffer=[];gpsLastRecordedAt=0;
-    status('dStatus','Ride completed. Fare verification has been queued. GPS is incomplete, so the fare worker will require manual review; no distance or fare has been guessed.');
-   }else status('dStatus','Ride updated: '+next);
+    stopRideGpsWatch();gpsRideId=null;gpsBuffer=[];gpsLastRecordedAt=0;
+    report('Ride completed. Fare verification is queued. If GPS samples are missing, the fare worker will require manual review; no distance or fare is guessed.');
+   }else report('Ride updated: '+next);
    try{await loadDriver();}catch(refreshError){
-    status('dStatus',next==='completed'?'Ride completed. Fare verification is queued. Refresh the page to see the updated ride.':'Ride updated, but the ride list could not refresh: '+(refreshError?.message||'Please refresh.'),next!=='completed');
+    report(next==='completed'?'Ride completed. Refresh My Rides to see the updated status.':'Ride updated, but the list could not refresh: '+(refreshError?.message||'Please refresh.'),next!=='completed');
    }
   }catch(error){
-   if(next==='completed'&&!rideUpdated)startRideGpsTracking(id);
-   status('dStatus',rideUpdated?'Ride completed, but the page could not refresh. Reload to see the updated ride.':'Ride action failed: '+(error?.message||'Unexpected error. Check your connection and try again.'),!rideUpdated);
+   if(next==='completed'&&!requestSent)startRideGpsTracking(id);
+   report((requestSent?'Completion request may still be processing. ':'Ride action failed: ')+(error?.message||'Unexpected error. Refresh My Rides and check the ride status before retrying.'),true);
   }finally{
    if(button&&button.isConnected){button.disabled=false;button.textContent=originalLabel||({completed:'Complete',in_progress:'Start',arrived:'Arrived'}[next]||'Update');}
   }

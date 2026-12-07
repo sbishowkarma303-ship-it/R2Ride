@@ -190,7 +190,36 @@
   if(q.error)return;
   q.data.forEach(r=>{const el=document.querySelector('[data-passenger-fare-for="'+r.id+'"]');if(el)el.textContent=fareStatusForPassenger(r);});
  }
- async function loadPassengerRides(){const q=await db.from('rides').select('*').eq('passenger_id',user.id).order('requested_at',{ascending:false}).limit(20);const box=$('rideList');if(!box)return;if(box.querySelector('.r2ride-feedback-form')){refreshPassengerCompletedFares();return;}box.replaceChildren();if(q.error){box.textContent='Could not load rides: '+q.error.message;return;}(q.data||[]).forEach(r=>{const el=document.createElement('article');const summary=document.createElement('p');summary.textContent=(r.vehicle_type==='car'?'Car':r.vehicle_type==='bike'?'Motorbike':'Vehicle not recorded')+' · '+(r.pickup_text||'Pickup')+' → '+(r.destination_text||'No destination')+' · '+r.status;el.append(summary);if(r.status==='completed'){const feedbackCheck=await db.from('ride_feedback').select('id').eq('ride_id',r.id).maybeSingle();if(feedbackCheck.data){const done=document.createElement('p');done.textContent='Thank you — feedback submitted ❤️';el.append(done);}else renderPassengerCompletionFeedback(r,el);}if(['requested','received','accepted','arrived'].includes(r.status)){const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Cancel';cancel.onclick=async()=>{if(!confirm('Cancel this ride?'))return;cancel.disabled=true;cancel.textContent='Cancelling…';const {error}=await db.rpc('passenger_cancel_ride',{p_ride_id:r.id});if(error){status('pStatus','Could not cancel ride: '+error.message,true);cancel.disabled=false;cancel.textContent='Cancel';return;}status('pStatus','Ride cancelled successfully.');await loadPassengerRides();};el.append(cancel);}if(r.assigned_driver_id&&['received','accepted','arrived','in_progress'].includes(r.status)){activeRide=r;showContact(r.id,'contactArea','contactName','callContact','toggleChat','chatArea','messages','sendMessage','messageText','pStatus');}box.append(el);});}
+ async function loadPassengerRides(){
+  const q=await db.from('rides').select('*').eq('passenger_id',user.id).order('requested_at',{ascending:false}).limit(20);
+  const box=$('rideList');if(!box)return;
+  if(box.querySelector('.r2ride-feedback-form')){refreshPassengerCompletedFares();return;}
+  box.replaceChildren();
+  if(q.error){box.textContent='Could not load rides: '+q.error.message;return;}
+  const completedIds=(q.data||[]).filter(r=>r.status==='completed').map(r=>r.id);
+  let feedbackIds=new Set();
+  if(completedIds.length){
+   const feedback=await db.from('ride_feedback').select('ride_id').in('ride_id',completedIds);
+   if(!feedback.error)feedbackIds=new Set((feedback.data||[]).map(row=>row.ride_id));
+  }
+  (q.data||[]).forEach(r=>{
+   const el=document.createElement('article');
+   const summary=document.createElement('p');
+   summary.textContent=(r.vehicle_type==='car'?'Car':r.vehicle_type==='bike'?'Motorbike':'Vehicle not recorded')+' · '+(r.pickup_text||'Pickup')+' → '+(r.destination_text||'No destination')+' · '+r.status;
+   el.append(summary);
+   if(r.status==='completed'){
+    if(feedbackIds.has(r.id)){const done=document.createElement('p');done.textContent='Thank you — feedback submitted ❤️';el.append(done);}
+    else renderPassengerCompletionFeedback(r,el);
+   }
+   if(['requested','received','accepted','arrived'].includes(r.status)){
+    const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Cancel';
+    cancel.onclick=async()=>{if(!confirm('Cancel this ride?'))return;cancel.disabled=true;cancel.textContent='Cancelling…';const {error}=await db.rpc('passenger_cancel_ride',{p_ride_id:r.id});if(error){status('pStatus','Could not cancel ride: '+error.message,true);cancel.disabled=false;cancel.textContent='Cancel';return;}status('pStatus','Ride cancelled successfully.');await loadPassengerRides();};
+    el.append(cancel);
+   }
+   if(r.assigned_driver_id&&['received','accepted','arrived','in_progress'].includes(r.status)){activeRide=r;showContact(r.id,'contactArea','contactName','callContact','toggleChat','chatArea','messages','sendMessage','messageText','pStatus');}
+   box.append(el);
+  });
+ }
  async function showContact(rideId,area,nameId,callId,toggleId,chatId,msgId,formId,inputId,statusId){const {data,error}=await db.rpc('get_ride_contact',{p_ride_id:rideId});if(error||!data?.length){status(statusId,error?.message||'Contact unavailable.',true);return;}const c=data[0];$(area)?.classList.remove('hidden');$(nameId).textContent=c.contact_name+' · '+c.contact_role;const phone=c.contact_phone||'';const call=$(callId);if(call){call.onclick=()=>{if(phone)location.href='tel:'+phone;else status(statusId,'No phone number saved.',true);};}$(toggleId).onclick=()=>$(chatId).classList.toggle('hidden');bindChat(rideId,msgId,formId,inputId,statusId);}
  function bindChat(rideId,listId,formId,inputId,statusId){const load=async()=>{const q=await db.from('ride_messages').select('sender_id,message,created_at').eq('ride_id',rideId).order('created_at');const box=$(listId);if(!box)return;box.replaceChildren();(q.data||[]).forEach(m=>{const p=document.createElement('p');p.textContent=(m.sender_id===user.id?'You: ':'Other: ')+m.message;box.append(p);});};load();listen(formId,'submit',async e=>{e.preventDefault();const message=v(inputId);if(!message)return;const {error}=await db.from('ride_messages').insert({ride_id:rideId,sender_id:user.id,message});if(error)status(statusId,error.message,true);else{$(inputId).value='';load();}});if(channel)db.removeChannel(channel);channel=db.channel('ride-chat-'+rideId).on('postgres_changes',{event:'*',schema:'public',table:'ride_messages',filter:'ride_id=eq.'+rideId},load).subscribe();}
  let sosPoll=null;

@@ -43,6 +43,11 @@ async function loadAll(forceRender=false){if(loadAll.running)return;loadAll.runn
  if(errors.length)status('Some sections could not load: '+errors.join(' | '),true);else if(forceRender)status('Dashboard data updated.');
  renderStats();
  if(forceRender)renderAllSections();
+ else {
+  const activeTab=document.querySelector('[data-tab].active')?.dataset.tab;
+  const editingFare=activeTab==='rides'&&document.activeElement?.closest?.('.fareReviewForm');
+  if(activeTab&&!editingFare)renderTab(activeTab);
+ }
  loadAll.running=false;
 }
 function renderStats(){

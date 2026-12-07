@@ -22,8 +22,8 @@ async function verifyAdmin(){
 async function login(e){e.preventDefault();status('Signing in…');const {error}=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error){status(error.message,true);return;}await start();}
 async function forgot(){const email=$('email').value.trim();if(!email){status('Enter your admin email first.',true);return;}const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});status(error?error.message:'If the account exists, a recovery email has been sent. Use the newest email.',!!error);}
 async function reset(e){e.preventDefault();const p=$('newPassword').value;if(p!==$('confirmPassword').value){status('Passwords do not match.',true);return;}const {error}=await db.auth.updateUser({password:p});if(error){status(error.message,true);return;}await db.auth.signOut();show('resetPanel',false);show('loginPanel',true);status('Password updated. Sign in with your new password.');}
-async function start(){if(!await verifyAdmin())return;show('loginPanel',false);show('resetPanel',false);show('dashboard',true);$('adminIdentity').textContent='Signed in: '+(adminProfile.email||adminProfile.full_name);await loadAll();if(!window.r2rideSosPoll)window.r2rideSosPoll=setInterval(loadAll,2000);}
-async function loadAll(){if(loadAll.running)return;loadAll.running=true;status('Loading live dashboard data…');
+async function start(){if(!await verifyAdmin())return;show('loginPanel',false);show('resetPanel',false);show('dashboard',true);$('adminIdentity').textContent='Signed in: '+(adminProfile.email||adminProfile.full_name);await loadAll(true);if(!window.r2rideSosPoll)window.r2rideSosPoll=setInterval(()=>loadAll(false),2000);}
+async function loadAll(forceRender=false){if(loadAll.running)return;loadAll.running=true;if(forceRender)status('Loading dashboard data…');
  const results=await Promise.all([
  db.from('profiles').select('id,full_name,email,phone,role,created_at').order('created_at',{ascending:false}).limit(500),
  db.from('driver_details').select('user_id,vehicle_type,vehicle_make,vehicle_model,vehicle_year,vehicle_color,plate_number,license_number,verification_status,is_online,created_at').order('created_at',{ascending:false}).limit(500),
@@ -36,11 +36,12 @@ async function loadAll(){if(loadAll.running)return;loadAll.running=true;status('
  const [profiles,drivers,rides,fares,payments,settings,sos]=results;
  const errors=[profiles,drivers,rides,fares,payments,settings,sos].filter(x=>x.error).map(x=>x.error.message);
  cache={profiles:profiles.data||[],drivers:drivers.data||[],rides:rides.data||[],fares:fares.data||[],payments:payments.data||[],settings:settings.data||[],sos:sos.data||[]};
- if(errors.length)status('Some sections could not load: '+errors.join(' | '),true);else status('Dashboard updated from Supabase.');
- renderAll();
+ if(errors.length)status('Some sections could not load: '+errors.join(' | '),true);else if(forceRender)status('Dashboard data updated.');
+ renderStats();
+ if(forceRender)renderAllSections();
  loadAll.running=false;
 }
-function renderAll(){
+function renderStats(){
  const passengers=cache.profiles.filter(p=>p.role==='passenger').length;
  $('statPassengers').textContent=passengers;
  $('statDrivers').textContent=cache.drivers.length;
@@ -48,7 +49,17 @@ function renderAll(){
  $('statRides').textContent=cache.rides.length;
  $('statCompleted').textContent=cache.rides.filter(r=>r.status==='completed').length;
  $('statRevenue').textContent=money(cache.payments.filter(p=>p.payment_status==='paid').reduce((s,p)=>s+Number(p.amount_npr||0),0));
- renderSosAlerts();renderDrivers();renderRides();renderAccounts();renderFares();renderPayments();renderReports();renderSettings();renderRecent();
+}
+function renderAllSections(){renderSosAlerts();renderDrivers();renderRides();renderAccounts();renderFares();renderPayments();renderReports();renderSettings();renderRecent();}
+function renderTab(name){
+ if(name==='overview'){renderSosAlerts();renderRecent();}
+ else if(name==='drivers')renderDrivers();
+ else if(name==='rides')renderRides();
+ else if(name==='accounts')renderAccounts();
+ else if(name==='fares')renderFares();
+ else if(name==='payments')renderPayments();
+ else if(name==='reports')renderReports();
+ else if(name==='settings')renderSettings();
 }
 function renderSosAlerts(){const box=$('sosAlerts');if(!box)return;box.replaceChildren();const open=cache.sos.filter(a=>a.status==='open');if(!open.length){box.textContent='No open emergency alerts.';return;}open.forEach(a=>{const p=cache.profiles.find(x=>x.id===a.passenger_id);const el=document.createElement('article');el.className='item';el.style.border='1px solid #d7193f';el.style.borderRadius='10px';el.style.padding='12px';el.style.margin='10px 0';const title=document.createElement('strong');title.textContent='SOS · '+(p?.full_name||'Passenger')+' · '+(p?.phone||'No phone saved');el.append(title);const detail=document.createElement('p');detail.textContent='Ride: '+a.ride_id+' · Driver: '+(a.assigned_driver_id||'Not assigned')+' · '+date(a.created_at);el.append(detail);if(a.latitude!=null&&a.longitude!=null){const loc=document.createElement('p');loc.textContent='Location: '+a.latitude+', '+a.longitude;el.append(loc);const link=document.createElement('a');link.href='https://www.google.com/maps?q='+encodeURIComponent(a.latitude+','+a.longitude);link.target='_blank';link.rel='noopener';link.textContent='Open passenger location';el.append(link);}box.append(el);});}
 const driverStatusChoices={};
@@ -111,7 +122,7 @@ function renderReports(){
 function renderSettings(){const s=Object.fromEntries(cache.settings.map(x=>[x.setting_key,x.setting_value]));$('commission').value=Number(s.platform_commission_percent??0);$('currency').value=String(s.currency??'NPR').replaceAll('"','');$('serviceEnabled').value=String(s.service_enabled??true);}
 async function renderRecent(){const lines=[...cache.rides.slice(0,5).map(r=>'Ride '+r.id+' · '+r.status+' · '+date(r.requested_at)),...cache.drivers.slice(0,5).map(d=>'Driver '+d.plate_number+' · '+d.verification_status+' · '+date(d.created_at))];$('recentActivity').innerHTML=lines.length?lines.map(x=>'<p>'+esc(x)+'</p>').join(''):'<p>No activity yet.</p>';}
 async function saveSettings(e){e.preventDefault();const values=[['platform_commission_percent',Number($('commission').value)],['currency','NPR'],['service_enabled',$('serviceEnabled').value==='true']];for(const [key,value] of values){const {error}=await db.from('app_settings').upsert({setting_key:key,setting_value:value,updated_at:new Date().toISOString(),updated_by:currentUser.id},{onConflict:'setting_key'});if(error){status('Could not save settings: '+error.message,true);return;}}status('Platform settings saved.');await loadAll();}
-document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.id==='tab-'+b.dataset.tab));}));
+document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.id==='tab-'+b.dataset.tab));renderTab(b.dataset.tab);}));
 $('loginForm').addEventListener('submit',login);$('forgot').addEventListener('click',forgot);$('resetForm').addEventListener('submit',reset);$('refresh').addEventListener('click',loadAll);$('settingsForm').addEventListener('submit',saveSettings);$('logout').addEventListener('click',async()=>{await db.auth.signOut();location.reload();});
 db.auth.onAuthStateChange((event)=>{if(event==='PASSWORD_RECOVERY'){show('loginPanel',false);show('dashboard',false);show('resetPanel',true);status('Enter and confirm your new password.');}});
 db.auth.getSession().then(async({data})=>{if(data.session)await start();});

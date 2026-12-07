@@ -506,40 +506,38 @@
  }
  async function advance(id,next,button){
   const originalLabel=button?.textContent||'';
-  if(button){button.disabled=true;button.textContent=next==='completed'?'Completing…':next==='in_progress'?'Starting…':next==='arrived'?'Updating…':'Updating…';}
+  let rideUpdated=false;
+  if(button){button.disabled=true;button.textContent=next==='completed'?'Completing…':next==='in_progress'?'Starting…':'Updating…';}
   try{
    if(next==='completed'){
-    status('dStatus','Checking and uploading ride GPS before completion…');
-    const first=await flushRideGps(id);
-    if(!first){status('dStatus','Cannot complete yet: GPS points have not uploaded. Check internet/location and retry.',true);return;}
-    const countResult=await db.rpc('get_driver_ride_gps_sample_count',{p_ride_id:id});
-    if(countResult.error){status('dStatus','Could not confirm GPS samples: '+countResult.error.message,true);return;}
-    if(Number(countResult.data||0)<2){
-     status('dStatus','Cannot complete yet: at least two GPS points must be saved. Keep the ride open and allow GPS to collect.',true);
-     return;
-    }
+    status('dStatus','Completing ride. Uploading any available GPS points…');
+    // Best-effort GPS flush only. Missing GPS must not block the driver's
+    // legitimate completion action; the fare worker will route incomplete
+    // GPS traces to manual review instead of inventing a distance or fare.
+    try{await flushRideGps(id);}catch(_){}
     stopRideGpsWatch();
-    const second=await flushRideGps(id);
-    if(!second){startRideGpsTracking(id);status('dStatus','Cannot complete yet: final GPS points are still pending. Retry in a moment.',true);return;}
    }
    const {error}=await db.rpc('driver_update_ride',{p_ride_id:id,p_next_status:next});
    if(error){
     if(next==='completed')startRideGpsTracking(id);
-    status('dStatus','Could not update ride: '+error.message,true);return;
+    status('dStatus','Could not update ride: '+error.message,true);
+    return;
    }
+   rideUpdated=true;
    if(next==='in_progress')startRideGpsTracking(id);
-   if(next==='completed'){gpsRideId=null;gpsBuffer=[];status('dStatus','Ride completed. GPS points uploaded for fare verification.');}
-   else status('dStatus','Ride updated: '+next);
-   await loadDriver();
-  }catch(error){
-   if(next==='completed')startRideGpsTracking(id);
-   status('dStatus','Ride action failed: '+(error?.message||'Unexpected error. Check your connection and try again.'),true);
-  }finally{
-   if(button&&button.isConnected&&next!=='completed'){
-    button.disabled=false;button.textContent=originalLabel;
-   }else if(button&&button.isConnected&&button.textContent==='Completing…'){
-    button.disabled=false;button.textContent=originalLabel||'Complete';
+   if(next==='completed'){
+    stopRideGpsWatch();
+    gpsRideId=null;gpsBuffer=[];gpsLastRecordedAt=0;
+    status('dStatus','Ride completed. Fare verification has been queued. GPS is incomplete, so the fare worker will require manual review; no distance or fare has been guessed.');
+   }else status('dStatus','Ride updated: '+next);
+   try{await loadDriver();}catch(refreshError){
+    status('dStatus',next==='completed'?'Ride completed. Fare verification is queued. Refresh the page to see the updated ride.':'Ride updated, but the ride list could not refresh: '+(refreshError?.message||'Please refresh.'),next!=='completed');
    }
+  }catch(error){
+   if(next==='completed'&&!rideUpdated)startRideGpsTracking(id);
+   status('dStatus',rideUpdated?'Ride completed, but the page could not refresh. Reload to see the updated ride.':'Ride action failed: '+(error?.message||'Unexpected error. Check your connection and try again.'),!rideUpdated);
+  }finally{
+   if(button&&button.isConnected){button.disabled=false;button.textContent=originalLabel||({completed:'Complete',in_progress:'Start',arrived:'Arrived'}[next]||'Update');}
   }
  }
  async function loadAdmin(){if(!await current())return;if(profile?.role!=='admin'){status('aStatus','Access denied. This account is not assigned the administrator role.',true);await db.auth.signOut();return;}$('adminLoginPanel').classList.add('hidden');$('adminArea').classList.remove('hidden');$('adminWelcome').textContent='Signed in as administrator: '+profile.email;

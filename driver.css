@@ -63,3 +63,9 @@ input,select,textarea{box-sizing:border-box;width:100%;padding:12px;border-radiu
 
 /* Driver portal Back button */
 .driver-back-button{display:inline-flex;align-items:center;justify-content:center;margin:0 0 14px;padding:9px 13px;border:1px solid #40576b;border-radius:9px;background:#14283d;color:#f5f8fc;font-weight:700;cursor:pointer}.driver-back-button:hover{background:#203b55}
+
+
+/* Driver ride completion screen */
+.driver-completion-screen{margin-top:14px!important;padding:18px!important;border:1px solid #ff741766!important;border-radius:15px!important;background:linear-gradient(145deg,#172e45,#10243a)!important}
+.driver-completion-screen h2{margin:0 0 8px;color:#ff9a50}
+.driver-completion-screen p{line-height:1.55}

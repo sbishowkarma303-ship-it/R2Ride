@@ -403,7 +403,7 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
     const el=document.createElement('article');const p=document.createElement('p');
     p.textContent=(r.pickup_text||'Pickup')+' → '+(r.destination_text||'Metered ride')+' · '+r.status;el.append(p);
     if(r.status==='received'){const b=document.createElement('button');b.textContent='Accept';b.onclick=()=>advance(r.id,'accepted');el.append(b);}
-    else if(['accepted','arrived','in_progress'].includes(r.status)){const next={accepted:'arrived',arrived:'in_progress',in_progress:'completed'}[r.status];const b=document.createElement('button');b.textContent={arrived:'Arrived',in_progress:'Start',completed:'Complete'}[next];b.onclick=()=>advance(r.id,next);el.append(b);}
+    else if(['accepted','arrived','in_progress'].includes(r.status)){const next={accepted:'arrived',arrived:'in_progress',in_progress:'completed'}[r.status];const b=document.createElement('button');b.textContent={arrived:'Arrived',in_progress:'Start',completed:'Complete'}[next];b.onclick=()=>advance(r.id,next,b);el.append(b);}
     appendDriverEstimate(el,r);
     if(['received','accepted','arrived','in_progress'].includes(r.status))showContact(r.id,'driverContact','driverContactName','driverCall','driverToggleChat','driverChat','driverMessages','driverSendMessage','driverMessageText','dStatus');
     box.append(el);
@@ -505,29 +505,43 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
   },{enableHighAccuracy:true,maximumAge:0,timeout:20000});
   gpsFlushTimer=setInterval(()=>flushRideGps(rideId),15000);
  }
- async function advance(id,next){
-  if(next==='completed'){
-   const first=await flushRideGps(id);
-   if(!first){status('dStatus','Cannot complete yet: ride GPS points have not uploaded. Check internet/location and retry.',true);return;}
-   const countResult=await db.rpc('get_driver_ride_gps_sample_count',{p_ride_id:id});
-   if(countResult.error){status('dStatus','Could not confirm GPS samples: '+countResult.error.message,true);return;}
-   if(Number(countResult.data||0)<2){
-    status('dStatus','Cannot complete yet: at least two GPS points must be recorded. Keep the ride open and allow GPS to collect.',true);
-    return;
+ async function advance(id,next,button){
+  const originalLabel=button?.textContent||'';
+  if(button){button.disabled=true;button.textContent=next==='completed'?'Completing…':next==='in_progress'?'Starting…':next==='arrived'?'Updating…':'Updating…';}
+  try{
+   if(next==='completed'){
+    status('dStatus','Checking and uploading ride GPS before completion…');
+    const first=await flushRideGps(id);
+    if(!first){status('dStatus','Cannot complete yet: GPS points have not uploaded. Check internet/location and retry.',true);return;}
+    const countResult=await db.rpc('get_driver_ride_gps_sample_count',{p_ride_id:id});
+    if(countResult.error){status('dStatus','Could not confirm GPS samples: '+countResult.error.message,true);return;}
+    if(Number(countResult.data||0)<2){
+     status('dStatus','Cannot complete yet: at least two GPS points must be saved. Keep the ride open and allow GPS to collect.',true);
+     return;
+    }
+    stopRideGpsWatch();
+    const second=await flushRideGps(id);
+    if(!second){startRideGpsTracking(id);status('dStatus','Cannot complete yet: final GPS points are still pending. Retry in a moment.',true);return;}
    }
-   stopRideGpsWatch();
-   const second=await flushRideGps(id);
-   if(!second){startRideGpsTracking(id);status('dStatus','Cannot complete yet: final GPS points are still pending. Retry in a moment.',true);return;}
-  }
-  const {error}=await db.rpc('driver_update_ride',{p_ride_id:id,p_next_status:next});
-  if(error){
+   const {error}=await db.rpc('driver_update_ride',{p_ride_id:id,p_next_status:next});
+   if(error){
+    if(next==='completed')startRideGpsTracking(id);
+    status('dStatus','Could not update ride: '+error.message,true);return;
+   }
+   if(next==='in_progress')startRideGpsTracking(id);
+   if(next==='completed'){gpsRideId=null;gpsBuffer=[];status('dStatus','Ride completed. GPS points uploaded for fare verification.');}
+   else status('dStatus,'Ride updated: '+next);
+   await loadDriver();
+  }catch(error){
    if(next==='completed')startRideGpsTracking(id);
-   status('dStatus',error.message,true);return;
+   status('dStatus','Ride action failed: '+(error?.message||'Unexpected error. Check your connection and try again.'),true);
+  }finally{
+   if(button&&button.isConnected&&next!=='completed'){
+    button.disabled=false;button.textContent=originalLabel;
+   }else if(button&&button.isConnected&&button.textContent==='Completing…'){
+    button.disabled=false;button.textContent=originalLabel||'Complete';
+   }
   }
-  if(next==='in_progress')startRideGpsTracking(id);
-  if(next==='completed'){gpsRideId=null;gpsBuffer=[];status('dStatus','Ride completed. GPS points uploaded for fare verification.');}
-  else status('dStatus','Ride updated: '+next);
-  await loadDriver();
  }
  async function loadAdmin(){if(!await current())return;if(profile?.role!=='admin'){status('aStatus','Access denied. This account is not assigned the administrator role.',true);await db.auth.signOut();return;}$('adminLoginPanel').classList.add('hidden');$('adminArea').classList.remove('hidden');$('adminWelcome').textContent='Signed in as administrator: '+profile.email;
  const [drivers,rides,profiles]=await Promise.all([db.from('driver_details').select('user_id,vehicle_type,vehicle_make,vehicle_model,plate_number,license_number,license_document_path,vehicle_document_path,verification_status,created_at').order('created_at',{ascending:false}),db.from('rides').select('*').order('requested_at',{ascending:false}).limit(50),db.from('profiles').select('id,full_name,email,phone,role,created_at').order('created_at',{ascending:false}).limit(100)]);

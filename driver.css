@@ -60,3 +60,6 @@ input,select,textarea{box-sizing:border-box;width:100%;padding:12px;border-radiu
 .driver-nav .driver-nav-logout{display:flex!important;align-items:center!important;margin-top:6px!important;border-top:1px solid var(--d-line)!important;padding-top:14px!important;color:#ff9292!important;font-weight:800!important}
 .driver-nav .driver-nav-logout .nav-icon{color:#ff5366!important}
 .driver-nav .driver-nav-logout:hover{background:#3a1720!important}
+
+/* Driver portal Back button */
+.driver-back-button{display:inline-flex;align-items:center;justify-content:center;margin:0 0 14px;padding:9px 13px;border:1px solid #40576b;border-radius:9px;background:#14283d;color:#f5f8fc;font-weight:700;cursor:pointer}.driver-back-button:hover{background:#203b55}

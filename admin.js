@@ -6,7 +6,7 @@ const db=window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_PUBLISHABLE_
 const $=id=>document.getElementById(id);
 const status=(message,bad=false)=>{const e=$('status');e.textContent=message;e.className=bad?'danger':'';};
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let currentUser=null, adminProfile=null, cache={drivers:[],rides:[],profiles:[],fares:[],payments:[],settings:[],sos:[]};
+let currentUser=null, adminProfile=null, cache={drivers:[],rides:[],profiles:[],fares:[],payments:[],settings:[],sos:[],gpsCounts:{},fareJobs:{}};
 const money=n=>'NPR '+Number(n||0).toLocaleString('en-IN',{maximumFractionDigits:2});
 const date=v=>v?new Date(v).toLocaleString():'—';
 function show(id,on){$(id).classList.toggle('hidden',!on);}
@@ -31,11 +31,15 @@ async function loadAll(forceRender=false){if(loadAll.running)return;loadAll.runn
  db.from('fare_rules').select('*').order('vehicle_type'),
  db.from('ride_payments').select('*').order('created_at',{ascending:false}).limit(500),
  db.from('app_settings').select('*').order('setting_key'),
- db.from('passenger_sos_alerts').select('*').order('created_at',{ascending:false}).limit(100)
+ db.from('passenger_sos_alerts').select('*').order('created_at',{ascending:false}).limit(100),
+ db.from('ride_gps_samples').select('ride_id').limit(20000),
+ db.from('ride_fare_verification_jobs').select('ride_id,status,attempt_count,last_error_code,last_error_message')
  ]);
- const [profiles,drivers,rides,fares,payments,settings,sos]=results;
+ const [profiles,drivers,rides,fares,payments,settings,sos,gps,jobs]=results;
  const errors=[profiles,drivers,rides,fares,payments,settings,sos].filter(x=>x.error).map(x=>x.error.message);
- cache={profiles:profiles.data||[],drivers:drivers.data||[],rides:rides.data||[],fares:fares.data||[],payments:payments.data||[],settings:settings.data||[],sos:sos.data||[]};
+ const gpsCounts={};(gps.data||[]).forEach(x=>{gpsCounts[x.ride_id]=(gpsCounts[x.ride_id]||0)+1;});
+ const fareJobs={};(jobs.data||[]).forEach(x=>{fareJobs[x.ride_id]=x;});
+ cache={profiles:profiles.data||[],drivers:drivers.data||[],rides:rides.data||[],fares:fares.data||[],payments:payments.data||[],settings:settings.data||[],sos:sos.data||[],gpsCounts,fareJobs};
  if(errors.length)status('Some sections could not load: '+errors.join(' | '),true);else if(forceRender)status('Dashboard data updated.');
  renderStats();
  if(forceRender)renderAllSections();
@@ -71,36 +75,56 @@ function renderDrivers(){
 async function setDriverStatus(id,state){if(!confirm('Set this driver to '+state+'?'))return;const {error}=await db.from('driver_details').update({verification_status:state}).eq('user_id',id);if(error){status('Could not update driver: '+error.message,true);return;}status('Driver status updated.');await loadAll();}
 async function openDocument(path){if(!path){status('No document uploaded for this field.',true);return;}const {data,error}=await db.storage.from('driver-private').createSignedUrl(path,60);if(error){status('Could not open document: '+error.message,true);return;}window.open(data.signedUrl,'_blank','noopener');}
 function renderRides(){
+ const reviewRides=cache.rides.filter(r=>r.status==='completed'&&r.fare_status==='review_required'&&!r.final_fare_npr);
+ const reviewHtml=reviewRides.length?'<div class="panel" style="border-color:#ff9a50"><h2>Fare review required ('+reviewRides.length+')</h2><p class="muted">Automatic calculation is available when reliable GPS evidence exists. Manual finalization requires the admin to confirm the actual distance and explain the evidence. Missing GPS is never treated as zero distance.</p>'+reviewRides.map(r=>{
+  const gpsCount=cache.gpsCounts[r.id]||0,job=cache.fareJobs[r.id]||{};
+  const canRetry=gpsCount>=2;
+  return '<article class="item" style="border-top:1px solid #6a8296;padding:14px 0"><strong>Ride '+esc(r.id)+'</strong><p>Vehicle: '+esc(r.vehicle_type||'—')+' · GPS samples: '+gpsCount+' · Job: '+esc(job.status||'—')+' · Attempts: '+Number(job.attempt_count||0)+'</p><p>Reason: '+esc(r.fare_verification_reason||job.last_error_message||job.last_error_code||'No reason recorded')+'</p><p>Fare snapshot: Base '+money(r.fare_base_snapshot_npr)+' + '+money(r.fare_per_km_snapshot_npr)+'/km · Commission '+esc(r.fare_commission_snapshot_percent)+'%</p><p><strong>Automatic option</strong><br><button type="button" class="action" data-retry-fare="'+esc(r.id)+'" '+(!canRetry?'disabled title="At least two GPS samples are required"':'')+'>Retry automatic OSRM verification</button> '+(!canRetry?'<span class="muted">Not available: insufficient GPS samples</span>':'')+'</p><form class="fareReviewForm" data-review-ride="'+esc(r.id)+'"><strong>Manual option — verified distance</strong><div class="two"><div class="field"><label>Confirmed road distance (metres)</label><input name="distance" type="number" min="0" step="0.1" required placeholder="Example: 1250"></div><div class="field"><label>Reason and evidence checked</label><input name="reason" type="text" minlength="10" maxlength="1000" required placeholder="Explain how the actual distance was confirmed"></div></div><p class="muted">Zero distance is accepted only with reason beginning: ZERO-DISTANCE CONFIRMED:</p><p data-fare-preview></p><button type="submit" class="primary">Approve &amp; finalize fare</button></form></article>';
+ }).join('')+'</div>':'<div class="panel"><h2>Fare review</h2><p>No completed rides currently require admin fare review.</p></div>';
  const rows=cache.rides.map(r=>[
-  esc(r.id),
-  esc(r.status),
-  esc(r.pickup_text),
-  esc(r.destination_text||'—'),
-  esc(r.passenger_id),
-  esc(r.assigned_driver_id||'—'),
-  date(r.requested_at),
-  ['requested','received','accepted','arrived'].includes(r.status)
-   ? '<button type="button" class="action" data-cancel-ride="'+esc(r.id)+'">Cancel request</button>'
-   : '<span class="muted">—</span>'
+  esc(r.id),esc(r.status),esc(r.fare_status||'—'),r.final_fare_npr==null?'—':money(r.final_fare_npr),
+  esc(r.pickup_text),esc(r.destination_text||'—'),esc(r.passenger_id),esc(r.assigned_driver_id||'—'),date(r.requested_at),
+  ['requested','received','accepted','arrived'].includes(r.status)?'<button type="button" class="action" data-cancel-ride="'+esc(r.id)+'">Cancel request</button>':'<span class="muted">—</span>'
  ]);
- $('ridesList').innerHTML=table(['Ride ID','Status','Pickup','Destination','Passenger ID','Driver ID','Requested','Action'],rows);
- $('ridesList').querySelectorAll('[data-cancel-ride]').forEach(button=>{
-  button.addEventListener('click',async()=>{
-   const rideId=button.dataset.cancelRide;
-   if(!confirm('Cancel ride request '+rideId+'?'))return;
-   button.disabled=true;
-   button.textContent='Cancelling…';
-   const {data,error}=await db.rpc('admin_cancel_ride',{p_ride_id:rideId});
-   if(error){
-    status('Could not cancel ride: '+error.message,true);
-    button.disabled=false;
-    button.textContent='Cancel request';
-    return;
-   }
-   status('Ride '+rideId+' cancelled by administrator.');
-   await loadAll();
+ $('ridesList').innerHTML=reviewHtml+table(['Ride ID','Status','Fare status','Final fare','Pickup','Destination','Passenger ID','Driver ID','Requested','Action'],rows);
+ $('ridesList').querySelectorAll('[data-retry-fare]').forEach(button=>button.addEventListener('click',async()=>{
+  const rideId=button.dataset.retryFare;
+  if(!confirm('Queue automatic GPS and OSRM verification for this ride? No fare will be guessed.'))return;
+  button.disabled=true;button.textContent='Queueing…';
+  const {data,error}=await db.rpc('admin_retry_ride_fare_verification',{p_ride_id:rideId});
+  if(error){status('Automatic verification could not be queued: '+error.message,true);button.disabled=false;button.textContent='Retry automatic OSRM verification';return;}
+  status('Ride queued for automatic OSRM verification. The fare worker will process it.');await loadAll(true);
+ }));
+ $('ridesList').querySelectorAll('.fareReviewForm').forEach(form=>{
+  const distance=form.elements.distance,reason=form.elements.reason,preview=form.querySelector('[data-fare-preview]');
+  const ride=cache.rides.find(x=>x.id===form.dataset.reviewRide);
+  const updatePreview=()=>{
+   if(!distance.value||!ride)return;
+   const d=Number(distance.value),fare=Math.round(Number(ride.fare_base_snapshot_npr)+Number(ride.fare_per_km_snapshot_npr)*d/1000);
+   const commission=Math.round(fare*Number(ride.fare_commission_snapshot_percent)/100);
+   preview.textContent=Number.isFinite(fare)?'Calculated preview: '+money(fare)+' · Driver earnings '+money(fare-commission):'';
+  };
+  distance.addEventListener('input',updatePreview);
+  form.addEventListener('submit',async e=>{
+   e.preventDefault();
+   const d=Number(distance.value),why=reason.value.trim();
+   if(!Number.isFinite(d)||d<0){status('Enter a valid non-negative distance.',true);return;}
+   if(d===0&&!why.toUpperCase().startsWith('ZERO-DISTANCE CONFIRMED:')){status('For zero distance, start the reason with ZERO-DISTANCE CONFIRMED: and explain the evidence.',true);return;}
+   if(!confirm('Approve and finalize this fare using '+d+' metres as the admin-confirmed distance?'))return;
+   const submit=form.querySelector('button[type=submit]');submit.disabled=true;submit.textContent='Finalizing…';
+   const {data,error}=await db.rpc('admin_finalize_ride_fare',{p_ride_id:ride.id,p_verified_distance_m:d,p_review_reason:why});
+   if(error){status('Fare was not finalized: '+error.message,true);submit.disabled=false;submit.textContent='Approve & finalize fare';return;}
+   status('Fare finalized: '+money(data.final_fare_npr)+'. Driver earnings: '+money(data.driver_earnings_npr)+'.');await loadAll(true);
   });
  });
+ $('ridesList').querySelectorAll('[data-cancel-ride]').forEach(button=>button.addEventListener('click',async()=>{
+  const rideId=button.dataset.cancelRide;
+  if(!confirm('Cancel ride request '+rideId+'?'))return;
+  button.disabled=true;button.textContent='Cancelling…';
+  const {error}=await db.rpc('admin_cancel_ride',{p_ride_id:rideId});
+  if(error){status('Could not cancel ride: '+error.message,true);button.disabled=false;button.textContent='Cancel request';return;}
+  status('Ride '+rideId+' cancelled by administrator.');await loadAll(true);
+ }));
 }
 function renderAccounts(){
  $('accountsList').innerHTML=table(['Name','Email','Phone','Role','Created'],cache.profiles.map(p=>[esc(p.full_name),esc(p.email),esc(p.phone||'—'),esc(p.role),date(p.created_at)]));

@@ -530,7 +530,7 @@ listen('dLogin','submit',async e=>{e.preventDefault();const {error}=await db.aut
    }
    if(next==='in_progress')startRideGpsTracking(id);
    if(next==='completed'){gpsRideId=null;gpsBuffer=[];status('dStatus','Ride completed. GPS points uploaded for fare verification.');}
-   else status('dStatus,'Ride updated: '+next);
+   else status('dStatus','Ride updated: '+next);
    await loadDriver();
   }catch(error){
    if(next==='completed')startRideGpsTracking(id);

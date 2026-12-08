@@ -522,29 +522,32 @@
  }
  listen('refreshRequests','click',loadDriverRequests);
 
- let gpsWatchId=null,gpsRideId=null,gpsBuffer=[],gpsFlushTimer=null,gpsLastRecordedAt=0,gpsFlushInFlight=false;
- async function flushRideGps(rideId){
-  if(!rideId||gpsFlushInFlight||!gpsBuffer.length)return !gpsFlushInFlight;
-  gpsFlushInFlight=true;
-  try{
-   while(gpsBuffer.length){
-    const batch=gpsBuffer.slice(0,25);
-    const {data,error}=await db.rpc('submit_ride_gps_samples',{p_ride_id:rideId,p_samples:batch});
-    if(error){status('dStatus','GPS upload pending: '+error.message,true);return false;}
-    if(Number(data||0)<batch.length){
-     // Keep the complete batch: the server accepts idempotent retries and reports
-     // how many submitted sample numbers are now safely stored.
-     status('dStatus','GPS upload incomplete. Keeping points and retrying.',true);
-     return false;
+ let gpsWatchId=null,gpsRideId=null,gpsBuffer=[],gpsFlushTimer=null,gpsLastRecordedAt=0,gpsFlushPromise=null;
+ function flushRideGps(rideId){
+  if(!rideId)return Promise.resolve(false);
+  // Share one in-flight upload so completion waits for the actual request.
+  if(gpsFlushPromise)return gpsFlushPromise;
+  const task=(async()=>{
+   try{
+    while(gpsBuffer.length){
+     const batch=gpsBuffer.slice(0,25);
+     const {data,error}=await db.rpc('submit_ride_gps_samples',{p_ride_id:rideId,p_samples:batch});
+     if(error){status('dStatus','GPS upload pending: '+error.message,true);return false;}
+     if(Number(data||0)<batch.length){
+      status('dStatus','GPS upload incomplete. Keeping points and retrying.',true);
+      return false;
+     }
+     const sent=new Set(batch.map(s=>s.sample_no));
+     gpsBuffer=gpsBuffer.filter(s=>!sent.has(s.sample_no));
     }
-    const sent=new Set(batch.map(s=>s.sample_no));
-    gpsBuffer=gpsBuffer.filter(s=>!sent.has(s.sample_no));
+    return true;
+   }catch(error){
+    status('dStatus','GPS upload pending. Check your internet connection.',true);
+    return false;
    }
-   return true;
-  }catch(error){
-   status('dStatus','GPS upload pending. Check your internet connection.',true);
-   return false;
-  }finally{gpsFlushInFlight=false;}
+  })();
+  gpsFlushPromise=task.finally(()=>{gpsFlushPromise=null;});
+  return gpsFlushPromise;
  }
  function stopRideGpsWatch(){
   if(gpsWatchId!==null&&navigator.geolocation)navigator.geolocation.clearWatch(gpsWatchId);
@@ -593,12 +596,17 @@
   if(button){button.disabled=true;button.textContent=next==='completed'?'Completing…':next==='in_progress'?'Starting…':'Updating…';}
   try{
    if(next==='completed'){
-    report('Completing ride…');
-    // Give any queued GPS upload a short opportunity, but never let a stalled
-    // GPS request block the status transition. The worker handles missing GPS
-    // through its existing review process.
-    try{await Promise.race([flushRideGps(id),new Promise(resolve=>setTimeout(resolve,2500))]);}catch(_){}
+    report('Stopping GPS and uploading the final samples…');
+    // Stop collecting first, then wait for any existing upload and flush the
+    // remaining buffer while the ride is still in_progress.
     stopRideGpsWatch();
+    const hadBufferedSamples=gpsBuffer.length>0;
+    const uploaded=await flushRideGps(id);
+    if(hadBufferedSamples&&(!uploaded||gpsBuffer.length)){
+     startRideGpsTracking(id);
+     report('GPS samples could not be saved yet. The ride is still active; check your connection and try Complete again.',true);
+     return;
+    }
    }
    report('Saving ride status…');
    requestSent=true;

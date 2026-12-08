@@ -1,5 +1,8 @@
 (async function(){
  const $=id=>document.getElementById(id);
+ function setupPasswordToggle(toggleId,inputId){const btn=$(toggleId),input=$(inputId);if(!btn||!input)return;btn.addEventListener('click',()=>{const show=input.type==='password';input.type=show?'text':'password';btn.textContent=show?'🙈 Hide':'👁 Show';btn.setAttribute('aria-label',show?'Hide password':'Show password');});}
+ setupPasswordToggle('pLoginShowPassword','pPassword');
+ setupPasswordToggle('pRegisterShowPassword','pRegPassword');
  const say=(msg,bad=false)=>{const e=$('pStatus');if(e){e.textContent=msg;e.style.color=bad?'#ff9292':'#a9e6bd';}};
  function loadScript(src){return new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=src;s.onload=resolve;s.onerror=()=>reject(new Error('Could not load '+src));document.head.appendChild(s);});}
  const goToDashboard=()=>window.location.assign(new URL('passenger.html',window.location.href).href);

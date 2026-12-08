@@ -173,9 +173,41 @@ button:disabled{opacity:.55;cursor:not-allowed}
   }catch(e){$('searchResults').textContent='Place search failed: '+e.message;}
  }
  $('useMyLocation').addEventListener('click',()=>{
-  if(!navigator.geolocation){$('routeInfo').textContent='This browser does not support location access.';return;}
-  $('routeInfo').textContent='Getting your current location…';
-  navigator.geolocation.getCurrentPosition(async pos=>{const p={lat:pos.coords.latitude,lng:pos.coords.longitude};let label='My current location';try{const r=await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat='+p.lat+'&lon='+p.lng+'&zoom=17');const j=await r.json();label=j.name||j.display_name||label;}catch(e){}putPin('pickup',p,label);map.setView(p,16);setTarget('destination');},err=>{$('routeInfo').textContent='Could not get location: '+err.message+'. Allow location access in your browser or search for your pickup.';},{enableHighAccuracy:true,timeout:12000,maximumAge:10000});
+  const button=$('useMyLocation');
+  if(!navigator.geolocation){$('routeInfo').textContent='Location is not supported by this browser. Search for your pickup or place the pin on the map.';return;}
+  button.disabled=true;
+  button.textContent='Getting GPS location…';
+  $('routeInfo').textContent='Waiting for your device GPS. Keep this page open…';
+  navigator.geolocation.getCurrentPosition(async pos=>{
+   const p={lat:pos.coords.latitude,lng:pos.coords.longitude};
+   // Place the pickup immediately; reverse address lookup must never block GPS.
+   putPin('pickup',p,'My current location');
+   map.setView(p,16);
+   setTarget('destination');
+   const accuracy=Math.round(pos.coords.accuracy||0);
+   $('routeInfo').textContent='Pickup location set. GPS accuracy: about '+accuracy+' m. Choose your destination.';
+   button.disabled=false;
+   button.textContent='◎ Use my current location';
+   try{
+    const url='https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat='+p.lat+'&lon='+p.lng+'&zoom=17';
+    const response=await fetch(url,{signal:AbortSignal.timeout(5000)});
+    if(!response.ok)throw new Error('Address lookup unavailable');
+    const j=await response.json();
+    const label=j.name||j.display_name;
+    if(label){
+     putPin('pickup',p,label);
+     $('routeInfo').textContent='Pickup location set: '+label+'. GPS accuracy: about '+accuracy+' m.';
+    }
+   }catch(e){/* GPS coordinates are already saved; address lookup is optional. */}
+  },err=>{
+   let message='Could not get your location.';
+   if(err.code===1)message='Location permission is blocked. Allow location access for this website in your browser settings, then try again.';
+   else if(err.code===2)message='Your device could not determine its location. Turn on Windows Location Services or check your GPS/network, then try again.';
+   else if(err.code===3)message='GPS is taking too long. Move near a window or check Windows Location Services, then try again.';
+   $('routeInfo').textContent=message;
+   button.disabled=false;
+   button.textContent='◎ Try current location again';
+  },{enableHighAccuracy:true,timeout:25000,maximumAge:60000});
  });
  $('clearDestination').addEventListener('click',()=>{if(destinationMarker){map.removeLayer(destinationMarker);destinationMarker=null;}destinationPoint=null;$('destination').value='';drawRoute();setTarget('destination');});
  $('bookRide').addEventListener('submit',e=>{if(!pickupPoint){e.preventDefault();$('pStatus').textContent='Please select a pickup pin on the map or use your current location.';return;}if($('destination').value.trim()&&!destinationPoint){e.preventDefault();$('pStatus').textContent='Please select the destination on the map, or clear the destination field for a metered ride.';return;}});

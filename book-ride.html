@@ -132,7 +132,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
   try{
    const path='/route/v1/driving/'+pickupPoint.lng+','+pickupPoint.lat+';'+destinationPoint.lng+','+destinationPoint.lat+'?alternatives=3&steps=true&overview=full&geometries=geojson';
    let data=null,lastError=null;
-   for(const endpoint of ['https://router.project-osrm.org',OSRM_BASE]){
+   for(const endpoint of [OSRM_BASE,'https://router.project-osrm.org']){
     try{
      const response=await fetch(endpoint+path,{signal:AbortSignal.timeout(9000)});
      if(!response.ok)throw new Error('Routing service HTTP '+response.status);

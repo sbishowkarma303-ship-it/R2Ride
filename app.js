@@ -192,6 +192,22 @@
   q.data.forEach(r=>{const el=document.querySelector('[data-passenger-fare-for="'+r.id+'"]');if(el)el.textContent=fareStatusForPassenger(r);});
  }
  async function loadPassengerRides(){
+  const statsBox=$('rideStats');
+  if(statsBox){
+   const stats=await db.from('rides').select('status').eq('passenger_id',user.id);
+   if(stats.error){statsBox.textContent='Ride totals could not load: '+stats.error.message;}
+   else{
+    const rows=stats.data||[];
+    const total=rows.length,completed=rows.filter(r=>r.status==='completed').length,cancelled=rows.filter(r=>r.status==='cancelled').length;
+    statsBox.replaceChildren();
+    [['Total rides',total],['Completed rides',completed],['Cancelled rides',cancelled]].forEach(([label,count])=>{
+     const item=document.createElement('div');item.className='r2ride-stat';
+     const strong=document.createElement('strong');strong.textContent=String(count);
+     const caption=document.createElement('span');caption.textContent=label;
+     item.append(strong,caption);statsBox.append(item);
+    });
+   }
+  }
   const q=await db.from('rides').select('*').eq('passenger_id',user.id).order('requested_at',{ascending:false}).limit(20);
   const box=$('rideList');if(!box)return;
   if(box.querySelector('.r2ride-feedback-form')){refreshPassengerCompletedFares();return;}

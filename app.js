@@ -14,7 +14,7 @@
  listen('pShowRegister','click',()=>switchAuth('p','register'));
  listen('dShowLogin','click',()=>switchAuth('d','login'));
  listen('dShowRegister','click',()=>switchAuth('d','register'));
- ['dLoginShowPassword','dPassword'],['dRegisterShowPassword','dRegPassword'],['dConfirmShowPassword','dConfirmPassword'].forEach(([toggleId,inputId])=>listen(toggleId,'change',e=>{const input=$(inputId);if(input)input.type=e.target.checked?'text':'password';}));
+ [['dLoginShowPassword','dPassword'],['dRegisterShowPassword','dRegPassword'],['dConfirmShowPassword','dConfirmPassword']].forEach(([toggleId,inputId])=>listen(toggleId,'click',()=>{const btn=$(toggleId),input=$(inputId);if(!btn||!input)return;const show=input.type==='password';input.type=show?'text':'password';btn.textContent=show?'🙈 Hide':'👁 Show';btn.setAttribute('aria-label',show?'Hide password':'Show password');}));
 
  let user=null,profile=null,activeRide=null,channel=null;
  async function current(){const {data}=await db.auth.getUser();user=data.user;if(user){const q=await db.from('profiles').select('id,full_name,phone,email,role,avatar_path').eq('id',user.id).maybeSingle();profile=q.data;}return user;}

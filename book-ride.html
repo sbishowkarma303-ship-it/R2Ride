@@ -15,6 +15,7 @@ button{margin-top:10px;border:0;background:#ff7417;color:#101820;font-weight:700
 button.secondary{background:#30485e;color:#fff}
 button:disabled{opacity:.55;cursor:not-allowed}
 .muted{color:#a9b8c8}article{border-top:1px solid #40576b;padding:12px 0}
+.current-location-button{display:block;width:100%;margin:12px 0 14px;min-height:52px;background:#ff7417;color:#101820;border:2px solid #ff9a50;border-radius:10px;font-size:16px;font-weight:800;box-shadow:0 3px 12px #0005}
 #rideMap{height:390px;width:100%;border-radius:12px;border:1px solid #40576b;z-index:1}
 .map-tools{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .search-row{display:grid;grid-template-columns:1fr auto;gap:8px}
@@ -55,6 +56,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
 <select id="rideVehicle" required aria-label="Vehicle type" class="visually-hidden"><option value="bike">Motorbike</option><option value="car">Car</option></select>
 <p class="muted">Choose your pickup and destination on the map. The destination is optional for metered rides.</p>
 <h2>Choose locations</h2>
+<button type="button" id="useMyLocation" class="current-location-button">◎ Use my current location</button>
 <div class="map-tools">
 <button type="button" id="choosePickup" class="target-active">Set pickup pin</button>
 <button type="button" id="chooseDestination" class="secondary">Set destination pin</button>
@@ -63,9 +65,6 @@ button:disabled{opacity:.55;cursor:not-allowed}
 <label for="placeSearch">Search a place in Nepal</label>
 <div class="search-row"><input id="placeSearch" placeholder="e.g. Tansen, Palpa"><button type="button" id="searchPlace">Search</button></div>
 <div id="searchResults" class="result-list"></div>
-<div class="map-tools location-action">
-<button type="button" id="useMyLocation" class="secondary">◎ Use my current location</button>
-</div>
 <div id="rideMap" aria-label="Map to select pickup and destination"></div>
 <div class="map-tools">
 <button type="button" id="clearDestination" class="secondary">Clear destination</button>

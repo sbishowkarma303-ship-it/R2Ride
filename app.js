@@ -168,9 +168,9 @@
   addChoice('5. Did the driver follow the correct route?','correct_route',[{value:'true',label:'Yes'},{value:'false',label:'No'}]);
   addChoice('6. Was the vehicle clean and comfortable?','vehicle_clean_comfortable',[{value:'true',label:'Yes'},{value:'false',label:'No'}]);
   addChoice('7. Would you choose R2Ride again?','choose_again',[{value:'yes',label:'Yes ❤️'},{value:'maybe',label:'Maybe 🤔'},{value:'no',label:'No 😞'}]);
+  const message=document.createElement('p');message.className='r2ride-feedback-message';message.setAttribute('role','status');message.setAttribute('aria-live','polite');message.style.margin='8px 0 14px';form.append(message);
   const commentsLabel=document.createElement('label');commentsLabel.textContent='Any suggestions? (Optional)';const comments=document.createElement('textarea');comments.name='comments';comments.maxLength=1000;comments.rows=3;comments.placeholder='Share anything that could make your next ride better…';commentsLabel.append(comments);form.append(commentsLabel);
-  const message=document.createElement('p');message.className='r2ride-feedback-message';message.setAttribute('role','status');
-  const submit=document.createElement('button');submit.type='submit';submit.textContent='Submit feedback';form.append(submit,message);
+  const submit=document.createElement('button');submit.type='submit';submit.textContent='Submit feedback';form.append(submit);
   form.addEventListener('change',()=>{
    const choice=form.querySelector('[name="choose_again"]:checked')?.value;
    message.textContent=choice==='no'?'😞 We’re sorry for your bad experience. Your feedback matters to us. We’ll keep working to make your next ride better.':choice==='maybe'?'🤔 Thank you for your feedback. We hope to earn your confidence and make your next R2Ride journey even better. ❤️':choice==='yes'?'❤️ Thank you for choosing R2Ride again!':'';

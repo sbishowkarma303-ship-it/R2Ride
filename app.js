@@ -286,7 +286,8 @@
    driverMapWatch=navigator.geolocation.watchPosition(pos=>{
     const here={lat:pos.coords.latitude,lng:pos.coords.longitude};
     driverMapMarker.setLatLng([here.lat,here.lng]);
-    if(!driverMapRide)driverMap.setView([here.lat,here.lng],15);
+    // Update the live marker without taking control of the user's map view.
+    // Re-centering is reserved for the explicit "Update my location" button.
     refreshDriverMapRoute(false);
    },err=>{
     $('driverMapNote').textContent=err.code===1?'Location permission denied. Allow location in browser settings to see your live position.':'Waiting for GPS location. Enable device location and try outdoors.';

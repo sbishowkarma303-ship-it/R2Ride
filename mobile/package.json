@@ -1,0 +1,21 @@
+{
+  "name": "r2ride-mobile",
+  "version": "0.1.0",
+  "private": true,
+  "description": "R2Ride Android and iOS application shell using Capacitor.",
+  "scripts": {
+    "prepare:web": "node scripts/prepare-web.mjs",
+    "cap:sync": "npm run prepare:web && cap sync",
+    "android": "npm run cap:sync && cap open android",
+    "ios": "npm run cap:sync && cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "9.1.1",
+    "@capacitor/push-notifications": "9.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.1.1",
+    "@capacitor/android": "9.1.1",
+    "@capacitor/ios": "9.1.1"
+  }
+}

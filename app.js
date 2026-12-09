@@ -277,7 +277,7 @@
  }
 
  const DRIVER_OSRM='https://desktop-ba45l71.tail596d34.ts.net';
- let driverMap=null,driverMapMarker=null,driverTargetMarker=null,driverRouteLayer=null,driverMapWatch=null,driverMapRide=null,driverMapLastRouteAt=0;
+ let driverMap=null,driverMapMarker=null,driverTargetMarker=null,driverRouteLayer=null,driverMapWatch=null,driverMapRide=null,driverMapLastRouteAt=0,driverMapHasFramedRoute=false,driverMatchedRideId=null,driverLastMatchedAt=0,driverTravelledKm=0;
  function ridePoint(text){
   if(!text)return null;
   const m=String(text).match(/\((-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)\)\s*$/);
@@ -308,7 +308,7 @@
  function initDriverMap(){
   if(driverMap||!$('driverMap')||!window.L)return;
   driverMap=L.map('driverMap').setView([27.86,83.55],12);
-  L.maplibreGL({style:'https://tiles.openfreemap.org/styles/positron'}).addTo(driverMap);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(driverMap);
   driverMapMarker=L.circleMarker([27.86,83.55],{radius:8,color:'#fff',weight:2,fillColor:'#ff7417',fillOpacity:1}).bindPopup('Your current location').addTo(driverMap);
   setTimeout(()=>driverMap.invalidateSize(),250);
   if(navigator.geolocation){
@@ -344,7 +344,7 @@
   else driverTargetMarker.setLatLng([target.lat,target.lng]);
   driverTargetMarker.bindPopup(label);
   $('driverMapNote').textContent=inProgress?'Route from your current position to the passenger destination.':'Route from your current position to the passenger pickup.';
-  const routePath='/route/v1/driving/'+here.lng+','+here.lat+';'+target.lng+','+target.lat+'?overview=full&geometries=geojson&steps=false';
+  const routePath='/route/v1/driving/'+here.lng+','+here.lat+';'+target.lng+','+target.lat+'?overview=full&geometries=geojson&steps=true';
   let route=null,lastError=null;
   for(const endpoint of [DRIVER_OSRM,'https://router.project-osrm.org']){
    try{
@@ -362,13 +362,28 @@
   const coords=route.geometry.coordinates.map(p=>[p[1],p[0]]);
   if(driverRouteLayer)driverMap.removeLayer(driverRouteLayer);
   driverRouteLayer=L.polyline(coords,{color:'#ff7417',weight:5,opacity:.9}).addTo(driverMap);
-  driverMap.fitBounds(L.latLngBounds(coords),{padding:[28,28],maxZoom:16});
-  $('driverMapNote').textContent=label+' · '+(route.distance/1000).toFixed(2)+' km by road · '+Math.round(route.duration/60)+' min estimated';
+  if(force&&!driverMapHasFramedRoute){driverMap.fitBounds(L.latLngBounds(coords),{padding:[28,28],maxZoom:16});driverMapHasFramedRoute=true;}
+  const remaining=route.distance/1000,eta=Math.max(1,Math.round(route.duration/60));
+  const metric=$('driverNavMetrics');
+  if(metric){metric.dataset.remainingKm=String(remaining);metric.textContent='Distance remaining: '+remaining.toFixed(2)+' km · Estimated time: '+eta+' min · Distance travelled since Start: '+driverTravelledKm.toFixed(2)+' km';}
+  const steps=(route.legs||[]).flatMap(leg=>leg.steps||[]).filter(step=>step.maneuver);
+  const next=steps.find(step=>Number(step.distance)>0)||steps[0];
+  const instruction=$('driverNextTurn');
+  if(instruction){
+   if(inProgress&&next){
+    const type=next.maneuver.type||'continue',modifier=next.maneuver.modifier||'';
+    instruction.textContent='Next: '+type.replace(/_/g,' ')+(modifier?' '+modifier:'')+(next.name?' onto '+next.name:'')+' · '+(Number(next.distance)/1000).toFixed(2)+' km';
+   }else instruction.textContent=inProgress?'Follow the highlighted road route to the destination.':'Follow the highlighted route to the passenger pickup.';
+  }
+  $('driverMapNote').textContent=label+' · OSRM road route updated. Map movement is under your control';
  }
  function setDriverMapRide(ride){
   driverMapRide=ride||null;
   if(!driverMap)return;
   if(!ride){
+   driverMapHasFramedRoute=false;driverMatchedRideId=null;driverLastMatchedAt=0;driverTravelledKm=0;
+   if($('driverNavMetrics'))$('driverNavMetrics').textContent='Distance travelled since Start: 0.00 km';
+   if($('driverNextTurn'))$('driverNextTurn').textContent='Navigation instructions will appear when a ride is assigned.';
    $('driverMapNote').textContent='Your current location is shown. A passenger route will appear when a ride is assigned.';
    if(driverTargetMarker){driverMap.removeLayer(driverTargetMarker);driverTargetMarker=null;}
    if(driverRouteLayer){driverMap.removeLayer(driverRouteLayer);driverRouteLayer=null;}
@@ -500,7 +515,7 @@
   const gpsActiveRide=all.find(r=>r.status==='in_progress');
   const mapRide=all.find(r=>['received','accepted','arrived','in_progress'].includes(r.status));
   if($('driverMap'))setDriverMapRide(mapRide||null);
-  if(gpsActiveRide)startRideGpsTracking(gpsActiveRide.id);
+  if(gpsActiveRide){startRideGpsTracking(gpsActiveRide.id);refreshDriverTravelledDistance(gpsActiveRide.id,true);if(!window.r2rideDriverDistancePoll)window.r2rideDriverDistancePoll=setInterval(()=>{if(gpsRideId)refreshDriverTravelledDistance(gpsRideId,false);},20000);}
   else if(gpsRideId&&gpsWatchId!==null)stopRideGpsWatch();
   const box=$('driverRides');
   if(box){
@@ -580,6 +595,32 @@
   gpsFlushPromise=task.finally(()=>{gpsFlushPromise=null;});
   return gpsFlushPromise;
  }
+ async function refreshDriverTravelledDistance(rideId,force){
+  if(!rideId||(driverMatchedRideId===rideId&&Date.now()-driverLastMatchedAt<20000&&!force))return;
+  driverMatchedRideId=rideId;driverLastMatchedAt=Date.now();
+  try{
+   const result=await db.rpc('get_ride_gps_samples_for_driver',{p_ride_id:rideId});
+   if(result.error)throw result.error;
+   const samples=(result.data||[]).filter(s=>Number(s.accuracy_m??999)<=50&&Number.isFinite(Number(s.latitude))&&Number.isFinite(Number(s.longitude)));
+   if(samples.length<2){const metric=$('driverNavMetrics');if(metric)metric.textContent='Distance travelled since Start: collecting GPS samples…';return;}
+   let totalMeters=0;
+   for(let start=0;start<samples.length-1;){
+    const chunk=samples.slice(start,start+100);if(chunk.length<2)break;
+    const coordinates=chunk.map(s=>Number(s.longitude)+','+Number(s.latitude)).join(';');
+    const timestamps=chunk.map(s=>Math.floor(new Date(s.recorded_at).getTime()/1000)).join(';');
+    const radiuses=chunk.map(s=>Math.max(5,Math.min(50,Number(s.accuracy_m)||25))).join(';');
+    const response=await fetch(DRIVER_OSRM+'/match/v1/driving/'+coordinates+'?geometries=geojson&overview=false&steps=false&timestamps='+timestamps+'&radiuses='+radiuses+'&gaps=split',{signal:AbortSignal.timeout(12000)});
+    if(!response.ok)throw new Error('OSRM GPS matching HTTP '+response.status);
+    const matched=await response.json();
+    if(matched.code!=='Ok'||!Array.isArray(matched.matchings))throw new Error(matched.message||'OSRM could not match GPS samples');
+    totalMeters+=matched.matchings.reduce((sum,m)=>sum+Number(m.distance||0),0);
+    if(start+100>=samples.length)break;start+=99;
+   }
+   driverTravelledKm=totalMeters/1000;
+   const metric=$('driverNavMetrics');
+   if(metric)metric.textContent='Distance remaining: '+Number(metric.dataset.remainingKm||0).toFixed(2)+' km · Distance travelled since Start: '+driverTravelledKm.toFixed(2)+' km';
+  }catch(error){const metric=$('driverNavMetrics');if(metric)metric.textContent='Distance travelled since Start: road matching pending — '+(error?.message||'will retry');}
+ }
  function stopRideGpsWatch(){
   if(gpsWatchId!==null&&navigator.geolocation)navigator.geolocation.clearWatch(gpsWatchId);
   gpsWatchId=null;
@@ -648,7 +689,7 @@
     report('Could not complete ride: '+result.error.message,true);
     return;
    }
-   if(next==='in_progress')startRideGpsTracking(id);
+   if(next==='in_progress'){startRideGpsTracking(id);driverMatchedRideId=null;driverLastMatchedAt=0;driverTravelledKm=0;refreshDriverTravelledDistance(id,true);if(!window.r2rideDriverDistancePoll)window.r2rideDriverDistancePoll=setInterval(()=>{if(gpsRideId)refreshDriverTravelledDistance(gpsRideId,false);},20000);}
    if(next==='completed'){
     stopRideGpsWatch();gpsRideId=null;gpsBuffer=[];gpsLastRecordedAt=0;
     report('Ride completed. Fare verification is queued. If GPS samples are missing, the fare worker will require manual review; no distance or fare is guessed.');

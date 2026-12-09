@@ -183,7 +183,7 @@
   addChoice('7. Would you choose R2Ride again?','choose_again',[{value:'yes',label:'Yes ❤️'},{value:'maybe',label:'Maybe 🤔'},{value:'no',label:'No 😞'}]);
   const message=document.createElement('p');message.className='r2ride-feedback-message';message.setAttribute('role','status');message.setAttribute('aria-live','polite');message.style.margin='8px 0 14px';form.append(message);
   const commentsLabel=document.createElement('label');commentsLabel.textContent='Any suggestions? (Optional)';const comments=document.createElement('textarea');comments.name='comments';comments.maxLength=1000;comments.rows=3;comments.placeholder='Share anything that could make your next ride better…';commentsLabel.append(comments);form.append(commentsLabel);
-  const submit=document.createElement('button');submit.type='submit';submit.textContent='Submit feedback';submit.disabled=true;form.append(submit);
+  const submit=document.createElement('button');submit.type='submit';submit.textContent='Submit feedback';submit.disabled=true;submit.style.cssText='background:#f3e6c8;color:#142638;border:1px solid #e3d2ad;border-radius:10px;padding:12px 22px;font-weight:700;cursor:pointer;';form.append(submit);
   const requiredFeedbackGroups=['driver_polite','felt_safe','correct_route','vehicle_clean_comfortable','choose_again'];
   if(ride.vehicle_type==='bike')requiredFeedbackGroups.unshift('helmet_provided');
   const updateFeedbackSubmitState=()=>{

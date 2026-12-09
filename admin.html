@@ -1,6 +1,33 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#08111b"><title>R2Ride Admin</title><link rel="stylesheet" href="styles.css"><style>
 *{box-sizing:border-box}.wrap{width:min(1200px,calc(100% - 28px));margin:24px auto}.panel{background:#142638;border:1px solid #30485e;border-radius:14px;padding:18px;margin:14px 0}.hidden{display:none!important}.muted{color:#a9b8c8}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:12px}.stat{background:#081b2a;border:1px solid #30485e;border-radius:12px;padding:15px}.stat strong{display:block;font-size:26px;margin-top:6px}.nav{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}.nav button,.action{width:auto;margin:0;padding:10px 14px;background:#203b52;color:#fff;border:1px solid #456078;border-radius:8px}.nav button.active,.primary{background:#ff7417;color:#101820;border-color:#ff7417}button,input,select{font:inherit;border-radius:8px;padding:11px}input,select{background:#08111b;color:#fff;border:1px solid #40576b;width:100%}button{cursor:pointer}.field{margin:10px 0}.field label{display:block;margin-bottom:5px}.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:620px}th,td{text-align:left;padding:10px;border-bottom:1px solid #40576b;vertical-align:top}article.item{border-top:1px solid #40576b;padding:13px 0}.item button{margin:6px 8px 0 0}.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.tab{display:none}.tab.active{display:block}#status{min-height:24px;white-space:pre-wrap}.danger{color:#ff9a9a}@media(max-width:600px){.wrap{width:calc(100% - 18px);margin:12px auto}.panel{padding:13px}}
+
+/* Compact admin layout: keep more records visible without hiding details. */
+.wrap{width:min(1400px,calc(100% - 32px));margin:16px auto;font-size:13px}
+.wrap h1{font-size:24px;margin:12px 0 6px}
+.wrap h2{font-size:16px;margin:0 0 10px}
+.panel{padding:12px;margin:10px 0;border-radius:10px}
+.grid{gap:8px}
+.stat{padding:10px;border-radius:9px;font-size:12px}
+.stat strong{font-size:20px;margin-top:3px}
+.nav{gap:6px;margin:10px 0}
+.nav button,.action{padding:7px 10px;font-size:12px}
+button,input,select{font-size:13px;padding:8px;border-radius:7px}
+.field{margin:7px 0}
+.field label{font-size:12px;margin-bottom:4px}
+table{font-size:12px;min-width:560px}
+th,td{padding:6px 7px}
+article.item{padding:8px 0;font-size:12px;line-height:1.4}
+.item button{margin:4px 5px 0 0;padding:6px 9px;font-size:11px}
+.two{gap:8px}
+#status{font-size:12px}
+@media(max-width:600px){
+ .wrap{width:calc(100% - 14px);margin:8px auto}
+ .panel{padding:10px;margin:8px 0}
+ .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .stat strong{font-size:18px}
+ .nav button{padding:7px 8px}
+}
 </style></head><body><main class="wrap"><a href="index.html">← R2Ride</a><h1>R2Ride Admin</h1><p class="muted">Private control centre · real-time records from your R2Ride database</p>
 <section class="panel" id="loginPanel"><h2>Administrator sign in</h2><form id="loginForm"><div class="field"><label for="email">Email</label><input id="email" type="email" autocomplete="username" required></div><div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required></div><button class="primary">Sign in</button></form><button id="forgot" class="action" type="button" style="margin-top:12px">Forgot password?</button></section>
 <section class="panel hidden" id="resetPanel"><h2>Choose a new password</h2><form id="resetForm"><div class="field"><label>New password</label><input id="newPassword" type="password" minlength="8" required></div><div class="field"><label>Confirm password</label><input id="confirmPassword" type="password" minlength="8" required></div><button class="primary">Update password</button></form></section>

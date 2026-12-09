@@ -497,6 +497,8 @@
   if(!await current())return;
   const page=location.pathname.split('/').pop();
   if($('driverWelcome'))$('driverWelcome').textContent='Welcome, '+(profile.full_name||'Driver');
+  // Start the ride query immediately, in parallel with driver verification and map setup.
+  const ridesPromise=db.from('rides').select('id,status,pickup_text,destination_text,requested_at,completed_at,started_at,final_fare_npr,driver_earnings_npr,fare_status,vehicle_type,fare_base_snapshot_npr,fare_per_km_snapshot_npr,passenger_id,assigned_driver_id').eq('assigned_driver_id',user.id).in('status',['received','accepted','arrived','in_progress','completed']).order('requested_at',{ascending:false}).limit(100);
   const d=await db.from('driver_details').select('verification_status,is_online,suspension_reason,suspension_ends_at').eq('user_id',user.id).maybeSingle();
   if(d.error||!d.data){status('dStatus',d.error?.message||'No driver application is linked to this account yet. Submit a driver application first.',true);return;}
   if(d.data?.verification_status==='suspended'&&d.data.suspension_ends_at&&new Date(d.data.suspension_ends_at)<=new Date()){const expiry=await db.rpc('driver_set_online',{p_is_online:false});if(!expiry.error){d.data.verification_status='approved';d.data.is_online=false;}}
@@ -522,7 +524,7 @@
   }
   // A bounded recent-history query avoids downloading a driver's entire ride history
   // before the active ride cards can render.
-  const q=await db.from('rides').select('id,status,pickup_text,destination_text,requested_at,completed_at,started_at,final_fare_npr,driver_earnings_npr,fare_status,vehicle_type,fare_base_snapshot_npr,fare_per_km_snapshot_npr,passenger_id,assigned_driver_id').eq('assigned_driver_id',user.id).in('status',['received','accepted','arrived','in_progress','completed']).order('requested_at',{ascending:false}).limit(100);
+  const q=await ridesPromise;
   const all=q.data||[];
   const gpsActiveRide=all.find(r=>r.status==='in_progress');
   const mapRide=all.find(r=>['received','accepted','arrived','in_progress'].includes(r.status));

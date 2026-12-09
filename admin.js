@@ -6,7 +6,7 @@ const db=window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_PUBLISHABLE_
 const $=id=>document.getElementById(id);
 const status=(message,bad=false)=>{const e=$('status');e.textContent=message;e.className=bad?'danger':'';};
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let currentUser=null, adminProfile=null, cache={drivers:[],rides:[],profiles:[],fares:[],payments:[],settings:[],sos:[],gpsCounts:{},fareJobs:{}};
+let currentUser=null, adminProfile=null, cache={drivers:[],rides:[],profiles:[],fares:[],payments:[],settings:[],sos:[],gpsCounts:{},fareJobs:{},suspensionHistory:[]};
 const money=n=>'NPR '+Number(n||0).toLocaleString('en-IN',{maximumFractionDigits:2});
 const date=v=>v?new Date(v).toLocaleString():'—';
 function show(id,on){$(id).classList.toggle('hidden',!on);}
@@ -26,20 +26,21 @@ async function start(){if(!await verifyAdmin())return;show('loginPanel',false);s
 async function loadAll(forceRender=false){if(loadAll.running)return;loadAll.running=true;if(forceRender)status('Loading dashboard data…');
  const results=await Promise.all([
  db.from('profiles').select('id,full_name,email,phone,role,created_at').order('created_at',{ascending:false}).limit(500),
- db.from('driver_details').select('user_id,vehicle_type,vehicle_make,vehicle_model,vehicle_year,vehicle_color,plate_number,license_number,verification_status,is_online,created_at').order('created_at',{ascending:false}).limit(500),
+ db.from('driver_details').select('user_id,vehicle_type,vehicle_make,vehicle_model,vehicle_year,vehicle_color,plate_number,license_number,verification_status,is_online,suspension_reason,suspension_started_at,suspension_ends_at,created_at').order('created_at',{ascending:false}).limit(500),
  db.from('rides').select('*').order('requested_at',{ascending:false}).limit(500),
  db.from('fare_rules').select('*').order('vehicle_type'),
  db.from('ride_payments').select('*').order('created_at',{ascending:false}).limit(500),
  db.from('app_settings').select('*').order('setting_key'),
  db.from('passenger_sos_alerts').select('*').order('created_at',{ascending:false}).limit(100),
  db.from('ride_gps_samples').select('ride_id').limit(20000),
- db.from('ride_fare_verification_jobs').select('ride_id,status,attempt_count,last_error_code,last_error_message')
+ db.from('ride_fare_verification_jobs').select('ride_id,status,attempt_count,last_error_code,last_error_message'),
+  db.from('driver_suspension_history').select('id,driver_user_id,admin_user_id,reason,duration_days,started_at,ends_at').order('created_at',{ascending:false}).limit(200)
  ]);
- const [profiles,drivers,rides,fares,payments,settings,sos,gps,jobs]=results;
+ const [profiles,drivers,rides,fares,payments,settings,sos,gps,jobs,suspensions]=results;
  const errors=[profiles,drivers,rides,fares,payments,settings,sos].filter(x=>x.error).map(x=>x.error.message);
  const gpsCounts={};(gps.data||[]).forEach(x=>{gpsCounts[x.ride_id]=(gpsCounts[x.ride_id]||0)+1;});
  const fareJobs={};(jobs.data||[]).forEach(x=>{fareJobs[x.ride_id]=x;});
- cache={profiles:profiles.data||[],drivers:drivers.data||[],rides:rides.data||[],fares:fares.data||[],payments:payments.data||[],settings:settings.data||[],sos:sos.data||[],gpsCounts,fareJobs};
+ cache={profiles:profiles.data||[],drivers:drivers.data||[],rides:rides.data||[],fares:fares.data||[],payments:payments.data||[],settings:settings.data||[],sos:sos.data||[],gpsCounts,fareJobs,suspensionHistory:suspensions.data||[]};
  if(errors.length)status('Some sections could not load: '+errors.join(' | '),true);else if(forceRender)status('Dashboard data updated.');
  renderStats();
  updateAdminNotificationBadges();
@@ -114,14 +115,17 @@ function renderDrivers(){
   const p=cache.profiles.find(x=>x.id===d.user_id)||{};
   const state=String(d.verification_status||'pending').toLowerCase();
   const selected=driverStatusChoices[d.user_id]||state;
-  const statusCell='<select data-driver-status-select="'+esc(d.user_id)+'"><option value="pending" '+(selected==='pending'?'selected':'')+'>Pending</option><option value="approved" '+(selected==='approved'?'selected':'')+'>Approved</option><option value="rejected" '+(selected==='rejected'?'selected':'')+'>Rejected</option><option value="suspended" '+(selected==='suspended'?'selected':'')+'>Suspended</option></select> <button type="button" class="primary" data-save-driver-status="'+esc(d.user_id)+'">Save</button>';
-  return [esc(p.full_name||'Name unavailable'),esc(p.email||'—'),esc(p.phone||'—'),esc([d.vehicle_type,d.vehicle_make,d.vehicle_model].filter(Boolean).join(' ')),esc(d.vehicle_year||'—'),esc(d.vehicle_color||'—'),esc(d.plate_number||'—'),esc(d.license_number||'—'),esc(state.charAt(0).toUpperCase()+state.slice(1)),d.is_online?'Online':'Offline',date(d.created_at),statusCell];
+  const statusCell='<select data-driver-status-select="'+esc(d.user_id)+'"><option value="pending" '+(selected==='pending'?'selected':'')+'>Pending</option><option value="approved" '+(selected==='approved'?'selected':'')+'>Approved</option><option value="rejected" '+(selected==='rejected'?'selected':'')+'>Rejected</option></select> <button type="button" class="primary" data-save-driver-status="'+esc(d.user_id)+'">Save</button>';
+  return [esc(p.full_name||'Name unavailable'),esc(p.email||'—'),esc(p.phone||'—'),esc([d.vehicle_type,d.vehicle_make,d.vehicle_model].filter(Boolean).join(' ')),esc(d.vehicle_year||'—'),esc(d.vehicle_color||'—'),esc(d.plate_number||'—'),esc(d.license_number||'—'),esc(state.charAt(0).toUpperCase()+state.slice(1)),d.is_online?'Online':'Offline',date(d.created_at),statusCell+' <button type="button" class="action" data-suspend-driver="'+esc(d.user_id)+'" '+(state==='suspended'?'disabled':'')+'>Suspend</button>'+(d.suspension_ends_at?'<small>Reason: '+esc(d.suspension_reason||'—')+' · Ends: '+esc(date(d.suspension_ends_at))+'</small>':'')];
  });
- box.innerHTML=table(['Driver name','Email','Phone','Vehicle','Year','Colour','Plate number','Licence number','Verification','Availability','Applied','Update status'],rows);
+ box.innerHTML=table(['Driver name','Email','Phone','Vehicle','Year','Colour','Plate number','Licence number','Verification','Availability','Applied','Update status / Suspension'],rows);
  box.querySelectorAll('[data-driver-status-select]').forEach(select=>select.addEventListener('change',()=>{driverStatusChoices[select.dataset.driverStatusSelect]=select.value;}));
- box.querySelectorAll('[data-save-driver-status]').forEach(button=>button.addEventListener('click',()=>{const id=button.dataset.saveDriverStatus;const driver=cache.drivers.find(d=>d.user_id===id);const state=driverStatusChoices[id]||driver?.verification_status||'pending';setDriverStatus(id,state);}));
+ box.querySelectorAll('[data-suspend-driver]').forEach(button=>button.addEventListener('click',async()=>{const reason=prompt('Enter the reason for suspending this driver:');if(reason===null)return;if(reason.trim().length<3){status('Enter a reason of at least 3 characters.',true);return;}const raw=prompt('How many days? Enter 1, 3, 7, 14, 30, 90 or 365.','7');if(raw===null)return;const days=Number(raw);if(![1,3,7,14,30,90,365].includes(days)){status('Choose 1, 3, 7, 14, 30, 90 or 365 days.',true);return;}if(!confirm('Suspend this driver for '+days+' days? They cannot go online or receive rides.'))return;button.disabled=true;const {data,error}=await db.rpc('admin_suspend_driver',{p_driver_user_id:button.dataset.suspendDriver,p_reason:reason.trim(),p_days:days});if(error){status('Could not suspend driver: '+error.message,true);button.disabled=false;return;}status('Driver suspended until '+date(data)+'.');await loadAll(true);}));
+  const history=cache.suspensionHistory||[];
+  box.insertAdjacentHTML('beforeend','<div class="panel"><h2>Driver suspension history</h2>'+table(['Driver','Reason','Days','Started','Ends','Admin'],history.map(x=>{const p=cache.profiles.find(y=>y.id===x.driver_user_id)||{};return [esc(p.full_name||x.driver_user_id),esc(x.reason),String(x.duration_days),date(x.started_at),date(x.ends_at),esc(x.admin_user_id)];}))+'</div>');
+  box.querySelectorAll('[data-save-driver-status]').forEach(button=>button.addEventListener('click',()=>{const id=button.dataset.saveDriverStatus;const driver=cache.drivers.find(d=>d.user_id===id);const state=driverStatusChoices[id]||driver?.verification_status||'pending';setDriverStatus(id,state);}));
 }
-async function setDriverStatus(id,state){if(!confirm('Set this driver to '+state+'?'))return;const {error}=await db.from('driver_details').update({verification_status:state}).eq('user_id',id);if(error){status('Could not update driver: '+error.message,true);return;}status('Driver status updated.');await loadAll();}
+async function setDriverStatus(id,state){if(state==='suspended'){status('Use the Suspend button to enter a reason and duration.',true);return;}if(!confirm('Set this driver to '+state+'?'))return;const {error}=await db.from('driver_details').update({verification_status:state}).eq('user_id',id);if(error){status('Could not update driver: '+error.message,true);return;}status('Driver status updated.');await loadAll();}
 async function openDocument(path){if(!path){status('No document uploaded for this field.',true);return;}const {data,error}=await db.storage.from('driver-private').createSignedUrl(path,60);if(error){status('Could not open document: '+error.message,true);return;}window.open(data.signedUrl,'_blank','noopener');}
 function renderRides(){
  const reviewRides=cache.rides.filter(r=>r.status==='completed'&&r.fare_status==='review_required'&&!r.final_fare_npr);

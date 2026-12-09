@@ -505,13 +505,24 @@
   const online=$('onlineState'),toggle=$('toggleOnline');
   if(online)online.textContent='Status: '+(d.data?.is_online?'Online':'Offline');
   if(toggle){toggle.disabled=!approved;toggle.textContent=d.data?.is_online?'Go offline':'Go online';toggle.onclick=async()=>{toggle.disabled=true;const {error}=await db.rpc('driver_set_online',{p_is_online:!d.data?.is_online});status('dStatus',error?.message||'Availability updated.',!!error);await loadDriver();};}
-  try{await loadDriverDashboardSummary();}
-  catch(error){status('dStatus','Dashboard data could not load: '+(error?.message||'Unexpected error'),true);}
+  // Load only the data this page actually displays. My Rides must not wait for
+  // dashboard statistics, SOS alerts, or the available-request queue.
+  if($('driverProfileSummary')||$('driverStats')||$('driverEarningsTotal')){
+   loadDriverDashboardSummary().catch(error=>status('dStatus','Dashboard summary could not load: '+(error?.message||'Unexpected error'),true));
+  }
   if($('driverMap'))initDriverMap();
   if($('refreshDriverLocation'))$('refreshDriverLocation').onclick=requestDriverLocation;
-  if($('driverSosAlerts')){await loadDriverSosAlerts();if(!window.r2rideDriverSosPoll)window.r2rideDriverSosPoll=setInterval(loadDriverSosAlerts,10000);}
-  if($('availableRides')){await loadDriverRequests();if(!window.r2rideDriverRequestPoll)window.r2rideDriverRequestPoll=setInterval(loadDriverRequests,5000);}
-  const q=await db.from('rides').select('*').eq('assigned_driver_id',user.id).in('status',['received','accepted','arrived','in_progress','completed']).order('requested_at',{ascending:false}).limit(1000);
+  if($('driverSosAlerts')){
+   loadDriverSosAlerts().catch(()=>{});
+   if(!window.r2rideDriverSosPoll)window.r2rideDriverSosPoll=setInterval(loadDriverSosAlerts,10000);
+  }
+  if($('availableRides')){
+   loadDriverRequests().catch(()=>{});
+   if(!window.r2rideDriverRequestPoll)window.r2rideDriverRequestPoll=setInterval(loadDriverRequests,5000);
+  }
+  // A bounded recent-history query avoids downloading a driver's entire ride history
+  // before the active ride cards can render.
+  const q=await db.from('rides').select('id,status,pickup_text,destination_text,requested_at,completed_at,started_at,final_fare_npr,driver_earnings_npr,fare_status,vehicle_type,fare_base_snapshot_npr,fare_per_km_snapshot_npr,passenger_id,assigned_driver_id').eq('assigned_driver_id',user.id).in('status',['received','accepted','arrived','in_progress','completed']).order('requested_at',{ascending:false}).limit(100);
   const all=q.data||[];
   const gpsActiveRide=all.find(r=>r.status==='in_progress');
   const mapRide=all.find(r=>['received','accepted','arrived','in_progress'].includes(r.status));

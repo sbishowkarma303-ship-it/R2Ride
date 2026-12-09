@@ -1,6 +1,6 @@
 # R2Ride mobile app (Android + iOS)
 
-This is an isolated Capacitor workspace. The existing GitHub Pages website and production Supabase project are not modified by the mobile build.
+This is an isolated Capacitor workspace on the `mobile-app-foundation` branch. The existing GitHub Pages website and production ride/fare functions are not changed by this scaffold.
 
 ## Current architecture
 
@@ -9,7 +9,7 @@ This is an isolated Capacitor workspace. The existing GitHub Pages website and p
 - Existing HTML/CSS/JavaScript pages are copied into `mobile/www` by the preparation script.
 - Existing Supabase URL and publishable key are reused from the existing public config.
 - The standalone admin page is not bundled into the public mobile app.
-- Push notifications use the native Capacitor Push Notifications plugin as the client integration point.
+- Capacitor Push Notifications is included as the native notification client dependency.
 
 ## Build prerequisites
 
@@ -27,10 +27,19 @@ cd mobile
 npm install
 npm run cap:sync
 npx cap add android
-npx cap add ios
 ```
 
-The iOS platform-add/build steps must be run on a Mac. If Android/iOS native folders have already been created, do not run `cap add` again; use `npm run cap:sync`.
+The iOS platform-add/build steps must be run on a Mac:
+
+```bash
+cd mobile
+npm install
+npm run cap:sync
+npx cap add ios
+npx cap open ios
+```
+
+If native platform folders have already been created, do not run `cap add` again; use `npm run cap:sync`.
 
 Open Android Studio with:
 
@@ -38,21 +47,17 @@ Open Android Studio with:
 npx cap open android
 ```
 
-On macOS, open Xcode with:
+## Background operation implementation still required
 
-```bash
-npx cap open ios
-```
+The current branch is a **mobile foundation only**. It does not yet send real ride notifications or provide reliable locked-screen GPS tracking.
 
-## Background operation: required implementation phases
+1. Implement native push-token registration after the user grants notification permission. Store tokens per authenticated user/device with platform, enabled state, and timestamps. The `public.device_push_tokens` table and owner-only RLS policies have been created in the active Supabase project.
+2. Implement a secure server-side sender triggered by new ride requests. Only approved, online, non-suspended drivers should receive notifications. Deactivate tokens on logout/unregister. Never put FCM service-account credentials or APNs private keys in the app.
+3. Implement native active-ride location tracking. Android needs a foreground location service with a persistent notification; iOS needs the appropriate background location capability and user-visible permission flow. Stop tracking on ride completion/cancellation as applicable.
+4. Configure Android Firebase/FCM and Apple APNs credentials in secure server settings.
+5. Test permission denial, token refresh, offline/reconnect, duplicate delivery, battery restrictions, locked-screen notifications, and tap-to-open navigation on physical devices.
 
-1. Register native push tokens after the user grants notification permission. Store tokens per authenticated user and device, with platform, app version, enabled state, and updated timestamp. Never put FCM service-account credentials or APNs private keys in the app.
-2. Add a server-side notification sender triggered by eligible ride requests. Only approved, online, non-suspended drivers should receive a request. Remove or deactivate tokens on logout/unregister.
-3. Add native active-ride location tracking. Android needs a foreground location service with a persistent notification; iOS needs the appropriate background location capability and user-visible permission flow. Stop tracking on ride completion/cancellation or logout as applicable.
-4. Validate OS battery restrictions, permission denial, token refresh, offline/reconnect, duplicate delivery, and tap-to-open navigation on real devices.
-5. Configure Android Firebase project/FCM and Apple APNs credentials in secure server settings before sending real push notifications.
-
-Important: the push plugin alone does not implement the server-side sender or continuous background GPS. Browser `watchPosition` is not a reliable locked-screen background tracking solution. These native/server phases are still pending and must be tested on physical devices.
+Browser `watchPosition` is not a reliable locked-screen background tracking solution. The native GPS implementation is not included yet. The push plugin alone does not implement the server-side sender.
 
 ## Scope safety
 

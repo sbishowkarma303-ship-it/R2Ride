@@ -479,10 +479,10 @@
  $('saveDriverPhoto')?.addEventListener('click',saveDriverProfilePhoto);
  async function loadDriver(){
   if(!await current())return;
-  if(profile?.role!=='driver'){status('dStatus','This account is not registered as a driver.',true);return;}
   const page=location.pathname.split('/').pop();
   if($('driverWelcome'))$('driverWelcome').textContent='Welcome, '+(profile.full_name||'Driver');
   const d=await db.from('driver_details').select('verification_status,is_online,suspension_reason,suspension_ends_at').eq('user_id',user.id).maybeSingle();
+  if(d.error||!d.data){status('dStatus',d.error?.message||'No driver application is linked to this account yet. Submit a driver application first.',true);return;}
   if(d.data?.verification_status==='suspended'&&d.data.suspension_ends_at&&new Date(d.data.suspension_ends_at)<=new Date()){const expiry=await db.rpc('driver_set_online',{p_is_online:false});if(!expiry.error){d.data.verification_status='approved';d.data.is_online=false;}}
   if($('verificationStatus'))$('verificationStatus').textContent='Verification: '+(d.data?.verification_status||'application not found')+'. '+(d.data?.verification_status==='approved'?'You can go online when ready.':(d.data?.verification_status==='suspended'?'Suspended until '+new Date(d.data.suspension_ends_at).toLocaleString()+'. Reason: '+(d.data.suspension_reason||'Not provided'):'Only approved drivers can receive rides.'));
   const approved=d.data?.verification_status==='approved';

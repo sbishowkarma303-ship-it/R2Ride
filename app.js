@@ -183,8 +183,16 @@
   addChoice('7. Would you choose R2Ride again?','choose_again',[{value:'yes',label:'Yes ❤️'},{value:'maybe',label:'Maybe 🤔'},{value:'no',label:'No 😞'}]);
   const message=document.createElement('p');message.className='r2ride-feedback-message';message.setAttribute('role','status');message.setAttribute('aria-live','polite');message.style.margin='8px 0 14px';form.append(message);
   const commentsLabel=document.createElement('label');commentsLabel.textContent='Any suggestions? (Optional)';const comments=document.createElement('textarea');comments.name='comments';comments.maxLength=1000;comments.rows=3;comments.placeholder='Share anything that could make your next ride better…';commentsLabel.append(comments);form.append(commentsLabel);
-  const submit=document.createElement('button');submit.type='submit';submit.textContent='Submit feedback';form.append(submit);
+  const submit=document.createElement('button');submit.type='submit';submit.textContent='Submit feedback';submit.disabled=true;form.append(submit);
+  const requiredFeedbackGroups=['driver_polite','felt_safe','correct_route','vehicle_clean_comfortable','choose_again'];
+  if(ride.vehicle_type==='bike')requiredFeedbackGroups.unshift('helmet_provided');
+  const updateFeedbackSubmitState=()=>{
+   const ratingAnswered=Boolean(stars.value);
+   const questionsAnswered=requiredFeedbackGroups.every(name=>Boolean(form.querySelector('[name="'+name+'"]:checked')));
+   submit.disabled=!(ratingAnswered&&questionsAnswered);
+  };
   form.addEventListener('change',()=>{
+   updateFeedbackSubmitState();
    const choice=form.querySelector('[name="choose_again"]:checked')?.value;
    message.textContent=choice==='no'?'😞 We’re sorry for your bad experience. Your feedback matters to us. We’ll keep working to make your next ride better.':choice==='maybe'?'🤔 Thank you for your feedback. We hope to earn your confidence and make your next R2Ride journey even better. ❤️':choice==='yes'?'❤️ Thank you for choosing R2Ride again!':'';
   });

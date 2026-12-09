@@ -4,10 +4,9 @@ const config: CapacitorConfig = {
   appId: 'np.rryd.app',
   appName: 'R2Ride',
   webDir: 'www',
-  bundledWebRuntime: false,
   plugins: {
     PushNotifications: {
-      presentationOptions: ['badge', 'sound', 'alert']
+      presentationOptions: ['badge', 'sound', 'banner', 'list']
     }
   }
 };

@@ -22,7 +22,7 @@ async function verifyAdmin(){
 async function login(e){e.preventDefault();status('Signing in…');const {error}=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error){status(error.message,true);return;}await start();}
 async function forgot(){const email=$('email').value.trim();if(!email){status('Enter your admin email first.',true);return;}const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});status(error?error.message:'If the account exists, a recovery email has been sent. Use the newest email.',!!error);}
 async function reset(e){e.preventDefault();const p=$('newPassword').value;if(p!==$('confirmPassword').value){status('Passwords do not match.',true);return;}const {error}=await db.auth.updateUser({password:p});if(error){status(error.message,true);return;}await db.auth.signOut();show('resetPanel',false);show('loginPanel',true);status('Password updated. Sign in with your new password.');}
-async function start(){if(!await verifyAdmin())return;show('loginPanel',false);show('resetPanel',false);show('dashboard',true);$('adminIdentity').textContent='Signed in: '+(adminProfile.email||adminProfile.full_name);await loadAll(true);if(!window.r2rideSosPoll)window.r2rideSosPoll=setInterval(()=>loadAll(false),2000);}
+async function start(){if(!await verifyAdmin())return;show('loginPanel',false);show('resetPanel',false);show('dashboard',true);$('adminIdentity').textContent='Signed in: '+(adminProfile.email||adminProfile.full_name);await loadAll(true);markAdminTabReviewed('overview');if(!window.r2rideSosPoll)window.r2rideSosPoll=setInterval(()=>loadAll(false),2000);}
 async function loadAll(forceRender=false){if(loadAll.running)return;loadAll.running=true;if(forceRender)status('Loading dashboard data…');
  const results=await Promise.all([
  db.from('profiles').select('id,full_name,email,phone,role,created_at').order('created_at',{ascending:false}).limit(500),
@@ -42,6 +42,7 @@ async function loadAll(forceRender=false){if(loadAll.running)return;loadAll.runn
  cache={profiles:profiles.data||[],drivers:drivers.data||[],rides:rides.data||[],fares:fares.data||[],payments:payments.data||[],settings:settings.data||[],sos:sos.data||[],gpsCounts,fareJobs};
  if(errors.length)status('Some sections could not load: '+errors.join(' | '),true);else if(forceRender)status('Dashboard data updated.');
  renderStats();
+ updateAdminNotificationBadges();
  if(forceRender)renderAllSections();
  else {
   const activeTab=document.querySelector('[data-tab].active')?.dataset.tab;
@@ -49,6 +50,33 @@ async function loadAll(forceRender=false){if(loadAll.running)return;loadAll.runn
   if(activeTab&&!editingFare)renderTab(activeTab);
  }
  loadAll.running=false;
+}
+const notificationSeenKey=()=> 'r2ride-admin-notifications-v1:'+String(currentUser?.id||'admin');
+function readSeenNotifications(){try{return JSON.parse(localStorage.getItem(notificationSeenKey())||'{}')||{};}catch(_){return {};}}
+function notificationItems(tab){
+ if(tab==='overview')return cache.sos.filter(x=>x.status==='open').map(x=>'sos:'+x.id);
+ if(tab==='drivers')return cache.drivers.filter(x=>String(x.verification_status||'pending').toLowerCase()==='pending').map(x=>'driver:'+x.user_id);
+ if(tab==='rides')return [...new Set(cache.rides.filter(x=>x.status==='requested'||(x.status==='completed'&&x.fare_status==='review_required'&&!x.final_fare_npr)).map(x=>'ride:'+x.id))];
+ if(tab==='accounts')return cache.profiles.map(x=>'account:'+x.id);
+ if(tab==='fares')return cache.fares.map(x=>'fare:'+x.vehicle_type+':'+(x.updated_at||''));
+ if(tab==='payments')return cache.payments.map(x=>'payment:'+(x.id||x.ride_id)+':'+(x.created_at||''));
+ if(tab==='reports')return [...cache.rides.map(x=>'report-ride:'+x.id),...cache.payments.map(x=>'report-payment:'+(x.id||x.ride_id))];
+ if(tab==='settings')return cache.settings.map(x=>'setting:'+x.setting_key+':'+(x.updated_at||''));
+ return [];
+}
+function updateAdminNotificationBadges(){
+ const seen=readSeenNotifications();
+ document.querySelectorAll('[data-notification-count]').forEach(el=>{
+  const tab=el.dataset.notificationCount,old=new Set(Array.isArray(seen[tab])?seen[tab]:[]);
+  const count=notificationItems(tab).filter(id=>!old.has(id)).length;
+  el.textContent=count?String(count):'';el.title=count+' new items';
+  const button=el.closest('button');if(button)button.setAttribute('aria-label',button.textContent.trim()+'; '+count+' new notifications');
+ });
+}
+function markAdminTabReviewed(tab){
+ const seen=readSeenNotifications();seen[tab]=notificationItems(tab);
+ try{localStorage.setItem(notificationSeenKey(),JSON.stringify(seen));}catch(_){}
+ updateAdminNotificationBadges();
 }
 function renderStats(){
  const passengers=cache.profiles.filter(p=>p.role==='passenger').length;
@@ -186,7 +214,7 @@ async function renderRecent(){const lines=[...cache.rides.slice(0,5).map(r=>'Rid
 async function saveSettings(e){e.preventDefault();const values=[['platform_commission_percent',Number($('commission').value)],['currency','NPR'],['service_enabled',$('serviceEnabled').value==='true']];for(const [key,value] of values){const {error}=await db.from('app_settings').upsert({setting_key:key,setting_value:value,updated_at:new Date().toISOString(),updated_by:currentUser.id},{onConflict:'setting_key'});if(error){status('Could not save settings: '+error.message,true);return;}}status('Platform settings saved.');await loadAll();}
 $('driverSearch')?.addEventListener('input',renderDrivers);
 $('accountType')?.addEventListener('change',renderAccounts);
-document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.id==='tab-'+b.dataset.tab));renderTab(b.dataset.tab);}));
+document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.id==='tab-'+b.dataset.tab));renderTab(b.dataset.tab);markAdminTabReviewed(b.dataset.tab);}));
 $('loginForm').addEventListener('submit',login);$('forgot').addEventListener('click',forgot);$('resetForm').addEventListener('submit',reset);$('refresh').addEventListener('click',loadAll);$('settingsForm').addEventListener('submit',saveSettings);$('logout').addEventListener('click',async()=>{await db.auth.signOut();location.reload();});
 db.auth.onAuthStateChange((event)=>{if(event==='PASSWORD_RECOVERY'){show('loginPanel',false);show('dashboard',false);show('resetPanel',true);status('Enter and confirm your new password.');}});
 db.auth.getSession().then(async({data})=>{if(data.session)await start();});

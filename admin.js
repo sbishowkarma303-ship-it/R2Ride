@@ -146,7 +146,10 @@ function renderRides(){
  }));
 }
 function renderAccounts(){
- $('accountsList').innerHTML=table(['Name','Email','Phone','Role','Created'],cache.profiles.map(p=>[esc(p.full_name),esc(p.email),esc(p.phone||'—'),esc(p.role),date(p.created_at)]));
+ const passengers=cache.profiles.filter(p=>p.role==='passenger');
+ const drivers=cache.profiles.filter(p=>p.role==='driver');
+ $('passengerAccountsList').innerHTML=table(['Name','Email','Phone','Created'],passengers.map(p=>[esc(p.full_name||'—'),esc(p.email||'—'),esc(p.phone||'—'),date(p.created_at)]));
+ $('driverAccountsList').innerHTML=table(['Name','Email','Phone','Created'],drivers.map(p=>[esc(p.full_name||'—'),esc(p.email||'—'),esc(p.phone||'—'),date(p.created_at)]));
 }
 function renderFares(){
  $('fareList').innerHTML=cache.fares.length?cache.fares.map(f=>'<form class="item fareForm" data-vehicle="'+esc(f.vehicle_type)+'"><h3>'+esc(f.vehicle_type.replace('_',' ').toUpperCase())+'</h3><div class="two"><div class="field"><label>Base fare (NPR)</label><input name="base" type="number" min="0" step="0.01" value="'+esc(f.base_fare_npr)+'" required></div><div class="field"><label>Per kilometre (NPR)</label><input name="km" type="number" min="0" step="0.01" value="'+esc(f.per_km_fare_npr)+'" required></div><div class="field"><label>Commission (%)</label><input name="commission" type="number" min="0" max="100" step="0.01" value="'+esc(f.commission_percent)+'" required></div><div class="field"><label>Active</label><select name="active"><option value="true" '+(f.is_active?'selected':'')+'>Yes</option><option value="false" '+(!f.is_active?'selected':'')+'>No</option></select></div></div><button class="primary">Save '+esc(f.vehicle_type)+' rule</button></form>').join(''):'<p>Fare rule table is not accessible. Check Data API grants and RLS.</p>';

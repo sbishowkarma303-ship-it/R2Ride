@@ -6,6 +6,12 @@
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
+.booking-header{width:min(100% - 28px,760px);margin:16px auto 0;display:flex;align-items:center;justify-content:space-between;gap:12px;background:#142638;border:1px solid #30485e;border-radius:14px;padding:12px 16px;position:relative;z-index:1000}
+.booking-brand{color:#fff;text-decoration:none;font-size:22px;font-weight:900}.booking-brand span{color:#ff7417}.booking-brand small{display:block;color:#a9b8c8;font-size:10px;letter-spacing:2px}
+.booking-menu{position:relative}.booking-menu summary{list-style:none;cursor:pointer;background:#ff7417;color:#101820;font-weight:800;padding:11px 15px;border-radius:9px}.booking-menu summary::-webkit-details-marker{display:none}
+.booking-menu nav{position:absolute;right:0;top:calc(100% + 8px);width:210px;padding:8px;background:#142638;border:1px solid #40576b;border-radius:12px;box-shadow:0 12px 30px #0008;display:grid;gap:4px}
+.booking-menu nav a,.booking-menu nav button{display:block;width:100%;box-sizing:border-box;text-align:left;text-decoration:none;color:#fff;background:transparent;border:0;border-radius:8px;padding:12px;font:inherit;font-weight:650;margin:0;cursor:pointer}
+.booking-menu nav a:hover,.booking-menu nav button:hover{background:#30485e}.booking-menu nav a[aria-current="page"]{color:#ff9a50;background:#20384c}
 .page{width:min(100% - 28px,760px);margin:28px auto}
 .panel{background:#142638;border:1px solid #30485e;border-radius:16px;padding:20px;margin:16px 0}
 label{display:block;margin:12px 0 6px}
@@ -64,8 +70,22 @@ window.r2rideUseMyLocation=function(){
 </script>
 </head>
 <body>
+<header class="booking-header">
+ <a class="booking-brand" href="book-ride.html">R2<span>Ride</span><small>PASSENGER</small></a>
+ <details class="booking-menu">
+  <summary aria-label="Open passenger menu">☰ Menu</summary>
+  <nav aria-label="Passenger menu">
+   <a href="passenger.html">Dashboard</a>
+   <a href="book-ride.html" aria-current="page">Book a Ride</a>
+   <a href="active-ride.html">Active Ride</a>
+   <a href="my-rides.html">My Rides</a>
+   <a href="profile.html">Profile</a>
+   <a href="settings.html">Settings</a>
+   <button type="button" id="logout">Log out</button>
+  </nav>
+ </details>
+</header>
 <main class="page">
-<a href="passenger.html">← Dashboard</a>
 <section class="panel">
 <h1>Book a ride</h1><p id="signedInAs" class="muted"></p>
 <form id="bookRide">
@@ -108,7 +128,7 @@ window.r2rideUseMyLocation=function(){
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-config.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=20261209passengermenu"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 (function(){

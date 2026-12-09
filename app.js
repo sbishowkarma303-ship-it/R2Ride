@@ -378,6 +378,7 @@
   $('driverMapNote').textContent=label+' · OSRM road route updated. Map movement is under your control';
  }
  function setDriverMapRide(ride){
+  if((driverMapRide?.id||null)!==(ride?.id||null))driverMapHasFramedRoute=false;
   driverMapRide=ride||null;
   if(!driverMap)return;
   if(!ride){

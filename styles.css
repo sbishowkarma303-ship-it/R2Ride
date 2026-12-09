@@ -45,3 +45,19 @@ h1 { margin: 18px 0 4px; font-size: clamp(48px, 13vw, 72px); letter-spacing: -3p
 .primary { background: var(--orange); color: #101820; }
 .secondary { background: var(--surface); border-color: #30485e; color: var(--text); }
 footer { position: absolute; bottom: 20px; color: #718397; font-size: 12px; }
+
+
+/* Passenger ride-completion feedback cream theme */
+.r2ride-completion-panel{background:#f4ead5;color:#263342;border:1px solid #dfcfad;border-radius:18px;padding:22px;margin:18px 0;box-shadow:0 10px 28px rgba(0,0,0,.16)}
+.r2ride-completion-panel h2{color:#263342;margin:0 0 12px}
+.r2ride-completion-panel p{color:#4d5660}
+.r2ride-completion-panel .r2ride-fare-status{background:#fff8e9;color:#574a32;border:1px solid #e6d8bb;border-radius:10px;padding:11px 13px}
+.r2ride-feedback-form fieldset{border:1px solid #dfcfad;border-radius:12px;padding:12px 14px;margin:12px 0}
+.r2ride-feedback-form legend{color:#263342;font-weight:700;padding:0 5px}
+.r2ride-feedback-form label{color:#354252}
+.r2ride-feedback-form .r2ride-choice{display:inline-flex;align-items:center;gap:6px;margin:7px 16px 5px 0}
+.r2ride-feedback-form input[type=radio]{accent-color:#b87935}
+.r2ride-feedback-form select,.r2ride-feedback-form textarea{background:#fffaf0;color:#263342;border:1px solid #d9c9a8;border-radius:9px;padding:11px;width:100%}
+.r2ride-feedback-form button[type=submit]{background:#d9c49b;color:#263342;border:1px solid #c5ad7d}
+.r2ride-feedback-form button[type=submit]:disabled{opacity:.55;cursor:not-allowed}
+.r2ride-feedback-message{color:#4d5660}

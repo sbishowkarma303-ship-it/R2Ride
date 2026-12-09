@@ -146,10 +146,26 @@ function renderRides(){
  }));
 }
 function renderAccounts(){
- const passengers=cache.profiles.filter(p=>p.role==='passenger');
- const drivers=cache.profiles.filter(p=>p.role==='driver');
- $('passengerAccountsList').innerHTML=table(['Name','Email','Phone','Created'],passengers.map(p=>[esc(p.full_name||'—'),esc(p.email||'—'),esc(p.phone||'—'),date(p.created_at)]));
- $('driverAccountsList').innerHTML=table(['Name','Email','Phone','Created'],drivers.map(p=>[esc(p.full_name||'—'),esc(p.email||'—'),esc(p.phone||'—'),date(p.created_at)]));
+ const type=$('accountType')?.value||'drivers';
+ const box=$('accountsList'),summary=$('accountSummary');
+ if(type==='drivers'){
+  const drivers=cache.drivers;
+  const counts={
+   total:drivers.length,
+   pending:drivers.filter(d=>String(d.verification_status||'pending').toLowerCase()==='pending').length,
+   approved:drivers.filter(d=>String(d.verification_status||'').toLowerCase()==='approved').length,
+   suspended:drivers.filter(d=>String(d.verification_status||'').toLowerCase()==='suspended').length
+  };
+  summary.innerHTML='<div class="stat">Registered drivers<strong>'+counts.total+'</strong></div><div class="stat">Pending<strong>'+counts.pending+'</strong></div><div class="stat">Approved<strong>'+counts.approved+'</strong></div><div class="stat">Suspended<strong>'+counts.suspended+'</strong></div>';
+  box.innerHTML=table(['Driver name','Email','Phone','Vehicle','Plate number','Verification status','Availability','Registered'],drivers.map(d=>{
+   const p=cache.profiles.find(x=>x.id===d.user_id)||{};
+   return [esc(p.full_name||'—'),esc(p.email||'—'),esc(p.phone||'—'),esc([d.vehicle_type,d.vehicle_make,d.vehicle_model].filter(Boolean).join(' ')),esc(d.plate_number||'—'),esc(d.verification_status||'pending'),d.is_online?'Online':'Offline',date(d.created_at)];
+  }));
+ }else{
+  const passengers=cache.profiles.filter(p=>p.role==='passenger');
+  summary.innerHTML='<div class="stat">Registered passengers<strong>'+passengers.length+'</strong></div>';
+  box.innerHTML=table(['Passenger name','Email','Phone','Registered'],passengers.map(p=>[esc(p.full_name||'—'),esc(p.email||'—'),esc(p.phone||'—'),date(p.created_at)]));
+ }
 }
 function renderFares(){
  $('fareList').innerHTML=cache.fares.length?cache.fares.map(f=>'<form class="item fareForm" data-vehicle="'+esc(f.vehicle_type)+'"><h3>'+esc(f.vehicle_type.replace('_',' ').toUpperCase())+'</h3><div class="two"><div class="field"><label>Base fare (NPR)</label><input name="base" type="number" min="0" step="0.01" value="'+esc(f.base_fare_npr)+'" required></div><div class="field"><label>Per kilometre (NPR)</label><input name="km" type="number" min="0" step="0.01" value="'+esc(f.per_km_fare_npr)+'" required></div><div class="field"><label>Commission (%)</label><input name="commission" type="number" min="0" max="100" step="0.01" value="'+esc(f.commission_percent)+'" required></div><div class="field"><label>Active</label><select name="active"><option value="true" '+(f.is_active?'selected':'')+'>Yes</option><option value="false" '+(!f.is_active?'selected':'')+'>No</option></select></div></div><button class="primary">Save '+esc(f.vehicle_type)+' rule</button></form>').join(''):'<p>Fare rule table is not accessible. Check Data API grants and RLS.</p>';
@@ -169,6 +185,7 @@ function renderSettings(){const s=Object.fromEntries(cache.settings.map(x=>[x.se
 async function renderRecent(){const lines=[...cache.rides.slice(0,5).map(r=>'Ride '+r.id+' · '+r.status+' · '+date(r.requested_at)),...cache.drivers.slice(0,5).map(d=>'Driver '+d.plate_number+' · '+d.verification_status+' · '+date(d.created_at))];$('recentActivity').innerHTML=lines.length?lines.map(x=>'<p>'+esc(x)+'</p>').join(''):'<p>No activity yet.</p>';}
 async function saveSettings(e){e.preventDefault();const values=[['platform_commission_percent',Number($('commission').value)],['currency','NPR'],['service_enabled',$('serviceEnabled').value==='true']];for(const [key,value] of values){const {error}=await db.from('app_settings').upsert({setting_key:key,setting_value:value,updated_at:new Date().toISOString(),updated_by:currentUser.id},{onConflict:'setting_key'});if(error){status('Could not save settings: '+error.message,true);return;}}status('Platform settings saved.');await loadAll();}
 $('driverSearch')?.addEventListener('input',renderDrivers);
+$('accountType')?.addEventListener('change',renderAccounts);
 document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.id==='tab-'+b.dataset.tab));renderTab(b.dataset.tab);}));
 $('loginForm').addEventListener('submit',login);$('forgot').addEventListener('click',forgot);$('resetForm').addEventListener('submit',reset);$('refresh').addEventListener('click',loadAll);$('settingsForm').addEventListener('submit',saveSettings);$('logout').addEventListener('click',async()=>{await db.auth.signOut();location.reload();});
 db.auth.onAuthStateChange((event)=>{if(event==='PASSWORD_RECOVERY'){show('loginPanel',false);show('dashboard',false);show('resetPanel',true);status('Enter and confirm your new password.');}});

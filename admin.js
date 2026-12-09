@@ -22,7 +22,7 @@ async function verifyAdmin(){
 async function login(e){e.preventDefault();status('Signing in…');const {error}=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error){status(error.message,true);return;}await start();}
 async function forgot(){const email=$('email').value.trim();if(!email){status('Enter your admin email first.',true);return;}const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});status(error?error.message:'If the account exists, a recovery email has been sent. Use the newest email.',!!error);}
 async function reset(e){e.preventDefault();const p=$('newPassword').value;if(p!==$('confirmPassword').value){status('Passwords do not match.',true);return;}const {error}=await db.auth.updateUser({password:p});if(error){status(error.message,true);return;}await db.auth.signOut();show('resetPanel',false);show('loginPanel',true);status('Password updated. Sign in with your new password.');}
-async function start(){if(!await verifyAdmin())return;show('loginPanel',false);show('resetPanel',false);show('dashboard',true);$('adminIdentity').textContent='Signed in: '+(adminProfile.email||adminProfile.full_name);await loadAll(true);markAdminTabReviewed('overview');if(!window.r2rideSosPoll)window.r2rideSosPoll=setInterval(()=>loadAll(false),2000);}
+async function start(){if(!await verifyAdmin())return;show('loginPanel',false);show('resetPanel',false);show('dashboard',true);$('adminIdentity').textContent='Signed in: '+(adminProfile.email||adminProfile.full_name);await loadAll(true);markAdminTabReviewed('overview');if(!window.r2rideSosPoll)window.r2rideSosPoll=setInterval(()=>loadAll(false),10000);}
 async function loadAll(forceRender=false){if(loadAll.running)return;loadAll.running=true;if(forceRender)status('Loading dashboard data…');
  const results=await Promise.all([
  db.from('profiles').select('id,full_name,email,phone,role,created_at').order('created_at',{ascending:false}).limit(500),
@@ -47,7 +47,9 @@ async function loadAll(forceRender=false){if(loadAll.running)return;loadAll.runn
  else {
   const activeTab=document.querySelector('[data-tab].active')?.dataset.tab;
   const editingFare=activeTab==='rides'&&document.activeElement?.closest?.('.fareReviewForm');
-  if(activeTab&&!editingFare)renderTab(activeTab);
+  const activePanel=activeTab?document.getElementById('tab-'+activeTab):null;
+  const userIsWorking=!!(activePanel&&activePanel.contains(document.activeElement)&&document.activeElement.matches('input,select,textarea,button,[contenteditable="true"]'));
+  if(activeTab&&!editingFare&&!userIsWorking)renderTab(activeTab);
  }
  loadAll.running=false;
 }

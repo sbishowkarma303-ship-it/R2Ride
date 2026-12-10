@@ -535,7 +535,7 @@
   const q=await ridesPromise;
   const all=q.data||[];
   const gpsActiveRide=all.find(r=>r.status==='in_progress');
-  const mapRide=all.find(r=>['received','accepted','arrived','in_progress'].includes(r.status));
+  const mapRide=gpsActiveRide||all.find(r=>['received','accepted','arrived','in_progress'].includes(r.status));
   if($('driverMap'))setDriverMapRide(mapRide||null);
   if(gpsActiveRide){startRideGpsTracking(gpsActiveRide.id);refreshDriverTravelledDistance(gpsActiveRide.id,true);if(!window.r2rideDriverDistancePoll)window.r2rideDriverDistancePoll=setInterval(()=>{if(gpsRideId)refreshDriverTravelledDistance(gpsRideId,false);},20000);}
   else if(gpsRideId&&gpsWatchId!==null)stopRideGpsWatch();
@@ -712,6 +712,8 @@
     return;
    }
    if(next==='in_progress'){startRideGpsTracking(id);driverMatchedRideId=null;driverLastMatchedAt=0;driverTravelledKm=0;refreshDriverTravelledDistance(id,true);if(!window.r2rideDriverDistancePoll)window.r2rideDriverDistancePoll=setInterval(()=>{if(gpsRideId)refreshDriverTravelledDistance(gpsRideId,false);},20000);}
+   // The Start button is also used on My Rides, which has no map. Open the dashboard map after starting there.
+   if(next==='in_progress'&&!$('driverMap')){location.replace('driver-dashboard.html');return;}
    if(next==='completed'){
     stopRideGpsWatch();gpsRideId=null;gpsBuffer=[];gpsLastRecordedAt=0;
     report('Ride completed. Fare verification is queued. If GPS samples are missing, the fare worker will require manual review; no distance or fare is guessed.');

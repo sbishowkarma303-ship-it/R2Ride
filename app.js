@@ -1,7 +1,7 @@
 (() => {
  const cfg=window.R2RIDE_CONFIG;if(!cfg||!window.supabase)return;
  const pageName=location.pathname.split('/').pop()||'';
- const isDriverPortal=pageName==='driver.html'||/^driver-(dashboard|rides|earnings|profile|settings|notifications|help|messages|ride-details|vehicle|history|wallet|reviews|support|documents)\\.html$/.test(pageName);
+ const isDriverPortal=pageName==='driver.html'||/^driver-(dashboard|rides|earnings|profile|settings|notifications|help|messages|ride-details|vehicle|history|wallet|reviews|support|documents)\.html$/.test(pageName);
  const isAdminPortal=pageName==='admin.html';
  const portalStorageKey=isDriverPortal?'r2ride-driver-auth':isAdminPortal?'r2ride-admin-auth':'r2ride-passenger-auth';
  const db=window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_PUBLISHABLE_KEY,{auth:{storageKey:portalStorageKey,persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});window.r2ride=db;

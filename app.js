@@ -421,7 +421,7 @@
    start=new Date(end);start.setDate(start.getDate()-days);
    label=days+' days';
   }
-  const finalized=(rides||[]).filter(r=>r.status==='completed'&&r.fare_status==='finalized'&&r.completed_at&&Number.isFinite(Number(r.driver_earnings_npr))&&new Date(r.completed_at)>=start&&new Date(r.completed_at)<end);
+  const finalized=(rides||[]).filter(r=>r.status==='completed'&&r.fare_status==='verified'&&r.completed_at&&Number.isFinite(Number(r.driver_earnings_npr))&&new Date(r.completed_at)>=start&&new Date(r.completed_at)<end);
   const total=finalized.reduce((sum,r)=>sum+Number(r.driver_earnings_npr||0),0);
   if(!$('driverEarningsTotal'))return;
   $('driverEarningsTotal').textContent=formatNpr(total)+' · '+label;
@@ -488,7 +488,7 @@
   renderDriverEarnings(rides);
   const completed=rides.filter(r=>r.status==='completed');
   const cancelled=rides.filter(r=>r.status==='cancelled');
-  const totalEarnings=completed.reduce((sum,r)=>sum+(r.fare_status==='finalized'?Number(r.driver_earnings_npr||0):0),0);
+  const totalEarnings=completed.reduce((sum,r)=>sum+(r.fare_status==='verified'?Number(r.driver_earnings_npr||0):0),0);
   const pending=completed.filter(r=>r.fare_status!=='finalized').length;
   const stats=$('driverStats');
   if(stats){
@@ -501,7 +501,7 @@
   if(history){
    history.replaceChildren();
    if(!completed.length)history.textContent='No completed rides yet.';
-   completed.forEach(r=>{const item=document.createElement('article');const p=document.createElement('p');p.textContent=(r.pickup_text||'Pickup')+' → '+(r.destination_text||'Metered ride')+' · '+new Date(r.completed_at||r.requested_at).toLocaleString();const amount=document.createElement('p');amount.textContent=r.fare_status==='finalized'?'Your earnings: NPR '+Math.round(Number(r.driver_earnings_npr||0)):'Earnings pending fare verification';item.append(p,amount);history.append(item);});
+   completed.forEach(r=>{const item=document.createElement('article');const p=document.createElement('p');p.textContent=(r.pickup_text||'Pickup')+' → '+(r.destination_text||'Metered ride')+' · '+new Date(r.completed_at||r.requested_at).toLocaleString();const amount=document.createElement('p');amount.textContent=r.fare_status==='verified'?'Your earnings: NPR '+Math.round(Number(r.driver_earnings_npr||0)):'Earnings pending fare verification';item.append(p,amount);history.append(item);});
   }
  }
 
@@ -568,7 +568,7 @@
   const box=$('driverCompletedRides');if(!box)return;box.replaceChildren();
   const completed=all.filter(r=>r.status==='completed');
   if(!completed.length){box.textContent='No completed rides yet.';return;}
-  completed.forEach(r=>{const item=document.createElement('article');const p=document.createElement('p');p.textContent=(r.pickup_text||'Pickup')+' → '+(r.destination_text||'Metered ride')+' · '+new Date(r.completed_at||r.requested_at).toLocaleString();const amount=document.createElement('p');amount.textContent=r.fare_status==='finalized'?'Your earnings: NPR '+Math.round(Number(r.driver_earnings_npr||0)):'Earnings pending fare verification';item.append(p,amount);box.append(item);});
+  completed.forEach(r=>{const item=document.createElement('article');const p=document.createElement('p');p.textContent=(r.pickup_text||'Pickup')+' → '+(r.destination_text||'Metered ride')+' · '+new Date(r.completed_at||r.requested_at).toLocaleString();const amount=document.createElement('p');amount.textContent=r.fare_status==='verified'?'Your earnings: NPR '+Math.round(Number(r.driver_earnings_npr||0)):'Earnings pending fare verification';item.append(p,amount);box.append(item);});
  }
  async function loadDriverRequests(){
   const queue=$('availableRides');if(!queue)return;

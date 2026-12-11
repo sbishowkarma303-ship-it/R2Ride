@@ -10,7 +10,7 @@
   if(!window.supabase){try{await loadScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2');}catch(e){await loadScript('https://unpkg.com/@supabase/supabase-js@2');}}
   const cfg=window.R2RIDE_CONFIG;
   if(!cfg?.SUPABASE_URL||!cfg?.SUPABASE_PUBLISHABLE_KEY||!window.supabase)throw new Error('R2Ride could not load its secure sign-in service. Check your internet connection and refresh.');
-  const db=window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_PUBLISHABLE_KEY);
+  const db=window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_PUBLISHABLE_KEY,{auth:{storageKey:'r2ride-passenger-auth',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
   const login=$('pLogin');
   if(login)login.addEventListener('submit',async e=>{
    e.preventDefault();const btn=login.querySelector('button');if(btn)btn.disabled=true;

@@ -596,7 +596,7 @@
  }
  listen('refreshRequests','click',loadDriverRequests);
 
- let gpsWatchId=null,gpsRideId=null,gpsBuffer=[],gpsFlushTimer=null,gpsLastRecordedAt=0,gpsFlushPromise=null;
+ let gpsWatchId=null,gpsRideId=null,gpsBuffer=[],gpsFlushTimer=null,gpsSampleTimer=null,gpsPositionRequestPending=false,gpsLastRecordedAt=0,gpsFlushPromise=null;
  function flushRideGps(rideId){
   if(!rideId)return Promise.resolve(false);
   // Share one in-flight upload so completion waits for the actual request.
@@ -653,38 +653,56 @@
   if(gpsWatchId!==null&&navigator.geolocation)navigator.geolocation.clearWatch(gpsWatchId);
   gpsWatchId=null;
   if(gpsFlushTimer){clearInterval(gpsFlushTimer);gpsFlushTimer=null;}
+  if(gpsSampleTimer){clearInterval(gpsSampleTimer);gpsSampleTimer=null;}
+  gpsPositionRequestPending=false;
+ }
+ function recordRideGpsPosition(position,rideId){
+  const c=position?.coords,now=Date.now(),recordedAt=Number(position?.timestamp)||now;
+  if(!c||now-gpsLastRecordedAt<5000)return;
+  // Ignore stale browser-cached positions rather than storing old GPS time.
+  if(Math.abs(now-recordedAt)>30000)return;
+  if(!Number.isFinite(c.latitude)||!Number.isFinite(c.longitude)||!Number.isFinite(c.accuracy)||c.accuracy<=0||c.accuracy>50)return;
+  const sampleNo=Math.floor(recordedAt/1000);
+  if(gpsBuffer.some(sample=>sample.sample_no===sampleNo))return;
+  gpsLastRecordedAt=now;
+  gpsBuffer.push({
+   sample_no:sampleNo,
+   recorded_at:new Date(recordedAt).toISOString(),
+   latitude:c.latitude,longitude:c.longitude,accuracy_m:c.accuracy,
+   speed_mps:Number.isFinite(c.speed)&&c.speed>=0?c.speed:null,
+   heading_deg:Number.isFinite(c.heading)&&c.heading>=0&&c.heading<360?c.heading:null
+  });
+  // Persist each valid sample promptly; the completion action also waits for
+  // any active upload and retries every remaining buffered sample.
+  flushRideGps(rideId);
  }
  function startRideGpsTracking(rideId){
   if(!rideId||!navigator.geolocation){status('dStatus','Allow location access on this device to record the ride meter.',true);return;}
-  if(gpsRideId===rideId&&gpsWatchId!==null)return;
+  if(gpsRideId===rideId&&gpsWatchId!==null&&gpsSampleTimer!==null)return;
   const continuingSameRide=gpsRideId===rideId;
   stopRideGpsWatch();
   gpsRideId=rideId;
-  // Preserve pending samples when restarting GPS after a failed completion attempt.
   if(!continuingSameRide){gpsLastRecordedAt=0;gpsBuffer=[];}
-  status('dStatus','Recording ride GPS. Keep location enabled until the ride is completed.');
-  gpsWatchId=navigator.geolocation.watchPosition(position=>{
-   const c=position.coords,now=Date.now();
-   if(now-gpsLastRecordedAt<5000)return;
-   if(!Number.isFinite(c.latitude)||!Number.isFinite(c.longitude)||!Number.isFinite(c.accuracy)||c.accuracy>50)return;
-   gpsLastRecordedAt=now;
-   gpsBuffer.push({
-    // Epoch seconds remain unique across page reloads; the 5-second throttle
-    // prevents duplicate sample numbers during a single ride.
-    sample_no:Math.floor((position.timestamp||now)/1000),
-    recorded_at:new Date(position.timestamp||now).toISOString(),
-    latitude:c.latitude,longitude:c.longitude,accuracy_m:c.accuracy,
-    speed_mps:Number.isFinite(c.speed)&&c.speed>=0?c.speed:null,
-    heading_deg:Number.isFinite(c.heading)&&c.heading>=0&&c.heading<360?c.heading:null
-   });
-   // Upload each valid point promptly so a quick ride or page interruption
-   // is less likely to leave all GPS data only in browser memory.
-   flushRideGps(rideId);
-  },error=>{
+  status('dStatus','Recording ride GPS every 5 seconds. Keep this page open and location enabled until the ride is completed.');
+  const onPosition=position=>recordRideGpsPosition(position,rideId);
+  const onError=error=>{
    const reason=error.code===1?'Location permission is denied. Allow location access in your browser.':error.code===2?'GPS location is unavailable. Move outdoors or enable device location.':'GPS timed out. Keep the ride open while location retries.';
    status('dStatus',reason,true);
-  },{enableHighAccuracy:true,maximumAge:0,timeout:20000});
-  gpsFlushTimer=setInterval(()=>flushRideGps(rideId),15000);
+  };
+  gpsWatchId=navigator.geolocation.watchPosition(onPosition,onError,{enableHighAccuracy:true,maximumAge:0,timeout:20000});
+  // watchPosition may not emit a fresh callback when the phone is stationary
+  // or the browser batches location updates. Request a fresh position on a
+  // fixed 5-second cadence as a second collection path.
+  gpsSampleTimer=setInterval(()=>{
+   if(gpsPositionRequestPending||!gpsRideId||gpsRideId!==rideId)return;
+   gpsPositionRequestPending=true;
+   navigator.geolocation.getCurrentPosition(
+    position=>{gpsPositionRequestPending=false;onPosition(position);},
+    error=>{gpsPositionRequestPending=false;onError(error);},
+    {enableHighAccuracy:true,maximumAge:0,timeout:15000}
+   );
+  },5000);
+  gpsFlushTimer=setInterval(()=>flushRideGps(rideId),5000);
  }
  async function advance(id,next,button,feedback){
   const originalLabel=button?.textContent||'';

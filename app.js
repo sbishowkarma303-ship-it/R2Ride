@@ -264,7 +264,22 @@
    box.append(el);
   });
  }
- async function showContact(rideId,area,nameId,callId,toggleId,chatId,msgId,formId,inputId,statusId){const {data,error}=await db.rpc('get_ride_contact',{p_ride_id:rideId});if(error||!data?.length){status(statusId,error?.message||'Contact unavailable.',true);return;}const c=data[0];$(area)?.classList.remove('hidden');$(nameId).textContent=c.contact_name+' · '+c.contact_role;const phone=c.contact_phone||'';const call=$(callId);if(call){call.onclick=()=>{if(phone)location.href='tel:'+phone;else status(statusId,'No phone number saved.',true);};}$(toggleId).onclick=()=>$(chatId).classList.toggle('hidden');bindChat(rideId,msgId,formId,inputId,statusId);}
+ async function showContact(rideId,area,nameId,callId,toggleId,chatId,msgId,formId,inputId,statusId){
+  const areaEl=$(area),nameEl=$(nameId),toggleEl=$(toggleId),chatEl=$(chatId);
+  // Contact UI exists only on the dedicated active-ride page. Other pages
+  // still load ride history, so skip contact rendering there without errors.
+  if(!areaEl||!nameEl||!toggleEl||!chatEl)return;
+  const {data,error}=await db.rpc('get_ride_contact',{p_ride_id:rideId});
+  if(error||!data?.length){status(statusId,error?.message||'Contact unavailable.',true);return;}
+  const c=data[0];
+  areaEl.classList.remove('hidden');
+  nameEl.textContent=(c.contact_name||'Driver')+' · '+(c.contact_role||'');
+  const phone=c.contact_phone||'';
+  const call=$(callId);
+  if(call){call.onclick=()=>{if(phone)location.href='tel:'+phone;else status(statusId,'No phone number saved.',true);};}
+  toggleEl.onclick=()=>chatEl.classList.toggle('hidden');
+  bindChat(rideId,msgId,formId,inputId,statusId);
+}
  function bindChat(rideId,listId,formId,inputId,statusId){const load=async()=>{const q=await db.from('ride_messages').select('sender_id,message,created_at').eq('ride_id',rideId).order('created_at');const box=$(listId);if(!box)return;box.replaceChildren();(q.data||[]).forEach(m=>{const p=document.createElement('p');p.textContent=(m.sender_id===user.id?'You: ':'Other: ')+m.message;box.append(p);});};load();listen(formId,'submit',async e=>{e.preventDefault();const message=v(inputId);if(!message)return;const {error}=await db.from('ride_messages').insert({ride_id:rideId,sender_id:user.id,message});if(error)status(statusId,error.message,true);else{$(inputId).value='';load();}});if(channel)db.removeChannel(channel);channel=db.channel('ride-chat-'+rideId).on('postgres_changes',{event:'*',schema:'public',table:'ride_messages',filter:'ride_id=eq.'+rideId},load).subscribe();}
  let sosPoll=null;
  async function loadDriverSosAlerts(){const box=$('driverSosAlerts');if(!box||!user)return;const q=await db.from('passenger_sos_alerts').select('id,ride_id,passenger_id,latitude,longitude,status,created_at').eq('assigned_driver_id',user.id).eq('status','open').order('created_at',{ascending:false}).limit(20);box.replaceChildren();if(q.error){box.textContent='Emergency alerts could not load: '+q.error.message;return;}if(!q.data?.length){box.textContent='No emergency alerts.';return;}q.data.forEach(alert=>{const el=document.createElement('article');el.style.border='1px solid #ff5366';el.style.borderRadius='10px';el.style.padding='12px';el.style.margin='10px 0';const p=document.createElement('p');p.textContent='SOS · Ride '+alert.ride_id+' · '+new Date(alert.created_at).toLocaleString();el.append(p);if(alert.latitude!=null&&alert.longitude!=null){const loc=document.createElement('p');loc.textContent='Passenger location: '+alert.latitude+', '+alert.longitude;el.append(loc);const map=document.createElement('a');map.href='https://www.google.com/maps?q='+encodeURIComponent(alert.latitude+','+alert.longitude);map.target='_blank';map.rel='noopener';map.textContent='Open emergency location';el.append(map);}box.append(el);});}
@@ -349,6 +364,10 @@
   }
   if(!driverMapMarker)return;
   const here=driverMapMarker.getLatLng();
+  if(!Number.isFinite(here.lat)||!Number.isFinite(here.lng)||!Number.isFinite(target.lat)||!Number.isFinite(target.lng)){
+   $('driverMapNote').textContent='Route not requested: GPS or passenger coordinates are invalid. Refresh your location and try again.';
+   return;
+  }
   const now=Date.now();
   if(!force&&now-driverMapLastRouteAt<12000)return;
   driverMapLastRouteAt=now;
@@ -361,15 +380,20 @@
   let route=null,lastError=null;
   for(const endpoint of [DRIVER_OSRM,'https://router.project-osrm.org']){
    try{
-    const response=await fetch(endpoint+routePath,{signal:AbortSignal.timeout(9000)});
-    if(!response.ok)throw new Error('Routing service HTTP '+response.status);
-    const data=await response.json();
-    if(data.code!=='Ok'||!data.routes?.length)throw new Error(data.message||'No road route found');
+    const requestUrl=endpoint+routePath;
+    const response=await fetch(requestUrl,{signal:AbortSignal.timeout(12000),mode:'cors',cache:'no-store'});
+    const responseText=await response.text();
+    let data;
+    try{data=JSON.parse(responseText);}catch(_){throw new Error('Routing service returned an unreadable response (HTTP '+response.status+').');}
+    if(!response.ok)throw new Error('Routing service HTTP '+response.status+(data.message?': '+data.message:''));
+    if(data.code!=='Ok'||!data.routes?.length)throw new Error('OSRM '+(data.code||'error')+': '+(data.message||'No road route found'));
     route=data.routes[0];break;
    }catch(e){lastError=e;}
   }
   if(!route){
-   $('driverMapNote').textContent='Could not load the road route. Your location and passenger pin remain visible.';
+   const detail=lastError?.message||'Unknown routing error';
+   $('driverMapNote').textContent='Road route unavailable: '+detail+'. Your GPS position and passenger pin remain visible; check Firefox network access and the OSRM URL.';
+   console.warn('[R2Ride driver OSRM] Route request failed.',{routePath,error:detail,localEndpoint:DRIVER_OSRM});
    return;
   }
   const coords=route.geometry.coordinates.map(p=>[p[1],p[0]]);

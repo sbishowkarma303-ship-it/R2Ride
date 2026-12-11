@@ -2,7 +2,7 @@
 'use strict';
 const cfg=window.R2RIDE_CONFIG;
 if(!cfg||!window.supabase){document.getElementById('status').textContent='Supabase configuration did not load.';return;}
-const db=window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_PUBLISHABLE_KEY);
+const db=window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_PUBLISHABLE_KEY,{auth:{storageKey:'r2ride-admin-auth',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 const $=id=>document.getElementById(id);
 const status=(message,bad=false)=>{const e=$('status');e.textContent=message;e.className=bad?'danger':'';};
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

@@ -489,7 +489,7 @@
   const completed=rides.filter(r=>r.status==='completed');
   const cancelled=rides.filter(r=>r.status==='cancelled');
   const totalEarnings=completed.reduce((sum,r)=>sum+(r.fare_status==='verified'?Number(r.driver_earnings_npr||0):0),0);
-  const pending=completed.filter(r=>r.fare_status!=='finalized').length;
+  const pending=completed.filter(r=>r.fare_status!=='verified').length;
   const stats=$('driverStats');
   if(stats){
    stats.replaceChildren();

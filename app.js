@@ -72,7 +72,16 @@
   await refreshBookingRide();loadPassengerRides();
  });
  async function requirePassenger(){if(!await current()){location.href='login.html';return false;}if(profile?.role!=='passenger'){status('pStatus','This page is for passenger accounts.',true);return false;}return true;}
- const ESTIMATE_OSRM='https://desktop-ba45l71.tail596d34.ts.net';
+ const R2RIDE_OSRM_PUBLIC='https://desktop-ba45l71.tail596d34.ts.net';
+ const R2RIDE_OSRM_BUTWAL_BOUNDS={west:83.045,east:83.839,south:27.479,north:27.931};
+ function selectR2RideOsrm(points){
+  const inButwal=Array.isArray(points)&&points.length>0&&points.every(point=>
+   Number.isFinite(Number(point.lat))&&Number.isFinite(Number(point.lng))&&
+   Number(point.lng)>=R2RIDE_OSRM_BUTWAL_BOUNDS.west&&Number(point.lng)<=R2RIDE_OSRM_BUTWAL_BOUNDS.east&&
+   Number(point.lat)>=R2RIDE_OSRM_BUTWAL_BOUNDS.south&&Number(point.lat)<=R2RIDE_OSRM_BUTWAL_BOUNDS.north
+  );
+  return {base:R2RIDE_OSRM_PUBLIC,prefix:inButwal?'/butwal':'',region:inButwal?'Butwal':'Palpa'};
+ }
  function rideCoords(text){
   const m=String(text||'').match(/\((-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)\)\s*$/);
   return m?{lat:Number(m[1]),lng:Number(m[2])}:null;
@@ -84,9 +93,10 @@
   if(!to)return {text:'Estimated fare: NPR '+Math.round(base)+' (base fare; destination not set)',amount:base};
   if(!from)return {text:'Select pickup and destination pins to estimate fare.',amount:null};
   try{
-   const path='/route/v1/driving/'+from.lng+','+from.lat+';'+to.lng+','+to.lat+'?overview=false';
+   const selected=selectR2RideOsrm([from,to]);
+   const path=selected.prefix+'/route/v1/driving/'+from.lng+','+from.lat+';'+to.lng+','+to.lat+'?overview=false';
    let data=null,lastError=null;
-   for(const endpoint of [ESTIMATE_OSRM,'https://router.project-osrm.org']){
+   for(const endpoint of [selected.base,'https://router.project-osrm.org']){
     try{const response=await fetch(endpoint+path,{signal:AbortSignal.timeout(9000)});if(!response.ok)throw new Error('Routing service HTTP '+response.status);const result=await response.json();if(result.code!=='Ok'||!result.routes?.length)throw new Error(result.message||'No road route found');data=result;break;}catch(error){lastError=error;}
    }
    if(!data)throw new Error(lastError?.message||'Road routing services are unavailable');
@@ -304,7 +314,7 @@
   });
  }
 
- const DRIVER_OSRM='https://desktop-ba45l71.tail596d34.ts.net';
+ const DRIVER_OSRM=R2RIDE_OSRM_PUBLIC;
  let driverMap=null,driverMapMarker=null,driverTargetMarker=null,driverRouteLayer=null,driverMapWatch=null,driverMapRide=null,driverMapLastRouteAt=0,driverMapHasFramedRoute=false,driverMatchedRideId=null,driverLastMatchedAt=0,driverTravelledKm=0;
  function ridePoint(text){
   if(!text)return null;
@@ -378,9 +388,10 @@
   else driverTargetMarker.setLatLng([target.lat,target.lng]);
   driverTargetMarker.bindPopup(label);
   $('driverMapNote').textContent=inProgress?'Route from your current position to the passenger destination.':'Route from your current position to the passenger pickup.';
-  const routePath='/route/v1/driving/'+here.lng+','+here.lat+';'+target.lng+','+target.lat+'?overview=full&geometries=geojson&steps=true';
+  const selectedOsrm=selectR2RideOsrm([{lat:here.lat,lng:here.lng},target]);
+  const routePath=selectedOsrm.prefix+'/route/v1/driving/'+here.lng+','+here.lat+';'+target.lng+','+target.lat+'?overview=full&geometries=geojson&steps=true';
   let route=null,lastError=null;
-  for(const endpoint of [DRIVER_OSRM,'https://router.project-osrm.org']){
+  for(const endpoint of [selectedOsrm.base,'https://router.project-osrm.org']){
    try{
     const requestUrl=endpoint+routePath;
     const response=await fetch(requestUrl,{signal:AbortSignal.timeout(12000),mode:'cors',cache:'no-store'});
@@ -395,7 +406,7 @@
   if(!route){
    const detail=lastError?.message||'Unknown routing error';
    $('driverMapNote').textContent='Road route unavailable: '+detail+'. Your GPS position and passenger pin remain visible; check Firefox network access and the OSRM URL.';
-   console.warn('[R2Ride driver OSRM] Route request failed.',{routePath,error:detail,localEndpoint:DRIVER_OSRM});
+   console.warn('[R2Ride driver OSRM] Route request failed.',{region:selectedOsrm.region,routePath,error:detail,localEndpoint:selectedOsrm.base});
    return;
   }
   const coords=route.geometry.coordinates.map(p=>[p[1],p[0]]);
@@ -675,7 +686,9 @@
     const coordinates=chunk.map(s=>Number(s.longitude)+','+Number(s.latitude)).join(';');
     const timestamps=chunk.map(s=>Math.floor(new Date(s.recorded_at).getTime()/1000)).join(';');
     const radiuses=chunk.map(s=>Math.max(5,Math.min(50,Number(s.accuracy_m)||25))).join(';');
-    const response=await fetch(DRIVER_OSRM+'/match/v1/driving/'+coordinates+'?geometries=geojson&overview=false&steps=false&timestamps='+timestamps+'&radiuses='+radiuses+'&gaps=split',{signal:AbortSignal.timeout(12000)});
+    const samplePoints=chunk.map(s=>({lat:Number(s.latitude),lng:Number(s.longitude)}));
+    const selectedOsrm=selectR2RideOsrm(samplePoints);
+    const response=await fetch(selectedOsrm.base+selectedOsrm.prefix+'/match/v1/driving/'+coordinates+'?geometries=geojson&overview=false&steps=false&timestamps='+timestamps+'&radiuses='+radiuses+'&gaps=split',{signal:AbortSignal.timeout(12000)});
     if(!response.ok)throw new Error('OSRM GPS matching HTTP '+response.status);
     const matched=await response.json();
     if(matched.code!=='Ok'||!Array.isArray(matched.matchings))throw new Error(matched.message||'OSRM could not match GPS samples');

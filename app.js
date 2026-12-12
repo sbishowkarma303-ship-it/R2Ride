@@ -320,8 +320,9 @@
   if(note)note.textContent='Requesting your current GPS position…';
   navigator.geolocation.getCurrentPosition(pos=>{
    const lat=pos.coords.latitude,lng=pos.coords.longitude;
-   if(driverMap&&driverMapMarker){
-    driverMapMarker.setLatLng([lat,lng]);
+   if(driverMap){
+    if(!driverMapMarker)driverMapMarker=L.circleMarker([lat,lng],{radius:8,color:'#fff',weight:2,fillColor:'#ff7417',fillOpacity:1}).bindPopup('Your current GPS location').addTo(driverMap);
+    else driverMapMarker.setLatLng([lat,lng]);
     driverMap.setView([lat,lng],16);
     refreshDriverMapRoute(true);
    }
@@ -337,12 +338,13 @@
   if(driverMap||!$('driverMap')||!window.L)return;
   driverMap=L.map('driverMap').setView([27.86,83.55],12);
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(driverMap);
-  driverMapMarker=L.circleMarker([27.86,83.55],{radius:8,color:'#fff',weight:2,fillColor:'#ff7417',fillOpacity:1}).bindPopup('Your current location').addTo(driverMap);
+  driverMapMarker=null;
   setTimeout(()=>driverMap.invalidateSize(),250);
   if(navigator.geolocation){
    driverMapWatch=navigator.geolocation.watchPosition(pos=>{
     const here={lat:pos.coords.latitude,lng:pos.coords.longitude};
-    driverMapMarker.setLatLng([here.lat,here.lng]);
+    if(!driverMapMarker)driverMapMarker=L.circleMarker([here.lat,here.lng],{radius:8,color:'#fff',weight:2,fillColor:'#ff7417',fillOpacity:1}).bindPopup('Your current GPS location').addTo(driverMap);
+    else driverMapMarker.setLatLng([here.lat,here.lng]);
     // Update the live marker without taking control of the user's map view.
     // Re-centering is reserved for the explicit "Update my location" button.
     refreshDriverMapRoute(false);
@@ -428,6 +430,12 @@
    return;
   }
   refreshDriverMapRoute(true);
+ }
+ function focusDriverNavigation(){
+  const panel=$('driverMap')?.closest('.driver-map-panel');
+  if(!panel)return;
+  panel.scrollIntoView({behavior:'smooth',block:'start'});
+  setTimeout(()=>{if(driverMap){driverMap.invalidateSize();refreshDriverMapRoute(true);}},350);
  }
 
 
@@ -567,23 +575,29 @@
   const gpsActiveRide=all.find(r=>r.status==='in_progress');
   const mapRide=gpsActiveRide||all.find(r=>['received','accepted','arrived','in_progress'].includes(r.status));
   if($('driverMap'))setDriverMapRide(mapRide||null);
+  if(mapRide&&['accepted','arrived','in_progress'].includes(mapRide.status))focusDriverNavigation();
   if(gpsActiveRide){startRideGpsTracking(gpsActiveRide.id);refreshDriverTravelledDistance(gpsActiveRide.id,true);if(!window.r2rideDriverDistancePoll)window.r2rideDriverDistancePoll=setInterval(()=>{if(gpsRideId)refreshDriverTravelledDistance(gpsRideId,false);},20000);}
   else if(gpsRideId&&gpsWatchId!==null)stopRideGpsWatch();
-  const box=$('driverRides');
+  const box=$('driverActiveRideActions')||$('driverRides');
   if(box){
    box.replaceChildren();
    const active=all.filter(r=>['received','accepted','arrived','in_progress'].includes(r.status));
-   if(!active.length)box.textContent='No active rides right now.';
+   if(!active.length)box.textContent='No active ride. Accept a new request to begin navigation.';
    active.forEach(r=>{
-    const el=document.createElement('article');const p=document.createElement('p');
-    p.textContent=(r.pickup_text||'Pickup')+' → '+(r.destination_text||'Metered ride')+' · '+r.status;el.append(p);
-    if(r.status==='received'){const b=document.createElement('button');b.textContent='Accept';b.onclick=()=>advance(r.id,'accepted');el.append(b);}
-    else if(['accepted','arrived','in_progress'].includes(r.status)){const next={accepted:'arrived',arrived:'in_progress',in_progress:'completed'}[r.status];const b=document.createElement('button');b.textContent={arrived:'Arrived',in_progress:'Start',completed:'Complete'}[next];const feedback=document.createElement('p');feedback.className='ride-action-feedback';feedback.setAttribute('role','status');feedback.setAttribute('aria-live','polite');b.onclick=()=>advance(r.id,next,b,feedback);el.append(b,feedback);}
+    const el=document.createElement('article');el.className='driver-active-ride-card';
+    const p=document.createElement('p');
+    p.textContent=(r.pickup_text||'Pickup')+' → '+(r.destination_text||'Metered ride · destination not specified')+' · '+r.status.replace(/_/g,' ');el.append(p);
+    const next=r.status==='received'?'accepted':({accepted:'arrived',arrived:'in_progress',in_progress:'completed'}[r.status]);
+    if(next){const b=document.createElement('button');b.className='driver-action driver-ride-step';b.textContent=next==='accepted'?'Accept':({arrived:'Arrived',in_progress:'Start',completed:'Complete'}[next]);const feedback=document.createElement('p');feedback.className='ride-action-feedback';feedback.setAttribute('role','status');feedback.setAttribute('aria-live','polite');b.onclick=()=>advance(r.id,next,b,feedback);el.append(b,feedback);}
     appendDriverEstimate(el,r);
     if(['received','accepted','arrived','in_progress'].includes(r.status))showContact(r.id,'driverContact','driverContactName','driverCall','driverToggleChat','driverChat','driverMessages','driverSendMessage','driverMessageText','dStatus');
     box.append(el);
    });
-   all.filter(r=>r.status==='completed').slice(0,1).forEach(r=>{const card=document.createElement('article');card.className='driver-completion-screen';card.dataset.driverCompletionFor=r.id;const title=document.createElement('h2');title.textContent='Ride completed ❤️';const fare=document.createElement('p');fare.dataset.driverFareFor=r.id;fare.textContent=driverFareText(r);card.append(title,fare);const note=document.createElement('p');note.textContent='Thank you for completing this R2Ride trip. The passenger can now share feedback.';card.append(note);box.append(card);});
+  }
+  const completedBox=$('driverRides');
+  if(completedBox){
+   completedBox.replaceChildren();
+   all.filter(r=>r.status==='completed').slice(0,1).forEach(r=>{const card=document.createElement('article');card.className='driver-completion-screen';card.dataset.driverCompletionFor=r.id;const title=document.createElement('h2');title.textContent='Ride completed ❤️';const fare=document.createElement('p');fare.dataset.driverFareFor=r.id;fare.textContent=driverFareText(r);card.append(title,fare);const note=document.createElement('p');note.textContent='Thank you for completing this R2Ride trip. The passenger can now share feedback.';card.append(note);completedBox.append(card);});
   }
   if($('driverCompletedRides'))renderDriverCompletedRides(all);
   if(!window.r2rideCompletedFarePoll&&$('driverRides'))window.r2rideCompletedFarePoll=setInterval(refreshDriverCompletedFares,5000);
@@ -614,7 +628,7 @@
    const pickup=document.createElement('p');pickup.textContent='Pickup: '+(r.pickup_text||'Not provided');card.append(pickup);
    const destination=document.createElement('p');destination.textContent='Destination: '+(r.destination_text||'Metered ride — destination not specified');card.append(destination);
    const fareRide=fareById[r.ride_id];if(fareRide)appendDriverEstimate(card,fareRide);
-   const b=document.createElement('button');b.type='button';b.textContent='Accept request';b.onclick=async()=>{b.disabled=true;b.textContent='Accepting…';const {error}=await db.rpc('driver_receive_ride',{p_ride_id:r.ride_id});if(error){status('dStatus','Could not accept request: '+error.message,true);b.disabled=false;b.textContent='Accept request';return;}status('dStatus','Request accepted. Passenger contact and messaging are now available.');await loadDriver();};card.append(b);queue.append(card);
+   const b=document.createElement('button');b.type='button';b.textContent='Accept request';b.onclick=async()=>{b.disabled=true;b.textContent='Accepting…';const {error}=await db.rpc('driver_receive_ride',{p_ride_id:r.ride_id});if(error){status('dStatus','Could not accept request: '+error.message,true);b.disabled=false;b.textContent='Accept request';return;}status('dStatus','Request accepted. Follow the OSRM road route to the passenger pickup.');await loadDriver();focusDriverNavigation();};card.append(b);queue.append(card);
   });
   if(refresh)refresh.disabled=false;
  }

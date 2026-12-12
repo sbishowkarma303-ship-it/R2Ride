@@ -751,16 +751,41 @@
   };
   if(button){button.disabled=true;button.textContent=next==='completed'?'Completing…':next==='in_progress'?'Starting…':'Updating…';}
   try{
+   if(next==='in_progress'){
+    report('Checking GPS before starting the ride meter…');
+    if(!navigator.geolocation)throw new Error('This device does not provide GPS. Enable location before starting the ride.');
+    await new Promise((resolve,reject)=>{
+     navigator.geolocation.getCurrentPosition(position=>{
+      const accuracy=Number(position?.coords?.accuracy);
+      const age=Math.abs(Date.now()-(Number(position?.timestamp)||Date.now()));
+      if(!Number.isFinite(accuracy)||accuracy<=0||accuracy>50)reject(new Error('GPS accuracy is too weak (over 50 m). Move outdoors and try Start again.'));
+      else if(age>30000)reject(new Error('GPS returned an old location. Wait for a fresh location and try Start again.'));
+      else resolve(position);
+     },error=>reject(new Error(error.code===1?'Location permission is denied. Allow location access before starting.':error.code===2?'GPS location is unavailable. Enable device location and try again.':'GPS timed out. Wait for location and try Start again.')),{enableHighAccuracy:true,maximumAge:0,timeout:20000});
+    });
+   }
    if(next==='completed'){
     report('Stopping GPS and uploading the final samples…');
     // Stop collecting first, then wait for any existing upload and flush the
     // remaining buffer while the ride is still in_progress.
     stopRideGpsWatch();
-    const hadBufferedSamples=gpsBuffer.length>0;
     const uploaded=await flushRideGps(id);
-    if(hadBufferedSamples&&(!uploaded||gpsBuffer.length)){
+    if(!uploaded||gpsBuffer.length){
      startRideGpsTracking(id);
      report('GPS samples could not be saved yet. The ride is still active; check your connection and try Complete again.',true);
+     return;
+    }
+    // Never complete a ride with an empty or one-point meter. The fare worker
+    // needs a real GPS trace; keep the ride active so recording can recover.
+    const saved=await db.rpc('get_ride_gps_samples_for_driver',{p_ride_id:id});
+    if(saved.error){
+     startRideGpsTracking(id);
+     report('Could not confirm saved GPS samples: '+saved.error.message+'. The ride is still active; retry Complete after the connection recovers.',true);
+     return;
+    }
+    if(!Array.isArray(saved.data)||saved.data.length<2){
+     startRideGpsTracking(id);
+     report('Not enough GPS samples have reached the server yet. The ride is still active. Keep GPS enabled and moving, wait for more samples, then press Complete again.',true);
      return;
     }
    }
@@ -773,7 +798,16 @@
     report('Could not complete ride: '+result.error.message,true);
     return;
    }
-   if(next==='in_progress'){startRideGpsTracking(id);driverMatchedRideId=null;driverLastMatchedAt=0;driverTravelledKm=0;refreshDriverTravelledDistance(id,true);if(!window.r2rideDriverDistancePoll)window.r2rideDriverDistancePoll=setInterval(()=>{if(gpsRideId)refreshDriverTravelledDistance(gpsRideId,false);},20000);}
+   if(next==='in_progress'){
+    startRideGpsTracking(id);
+    // Ask for a fresh post-start fix immediately; the preflight fix above
+    // only confirms GPS readiness and is deliberately not counted as travel.
+    navigator.geolocation.getCurrentPosition(position=>recordRideGpsPosition(position,id),error=>{
+     status('dStatus',error.code===1?'Ride started, but GPS permission was denied. Enable location immediately to record the fare meter.':'Ride started, but the first GPS fix is still pending. Keep the ride open and location enabled.',true);
+    },{enableHighAccuracy:true,maximumAge:0,timeout:20000});
+    driverMatchedRideId=null;driverLastMatchedAt=0;driverTravelledKm=0;refreshDriverTravelledDistance(id,true);
+    if(!window.r2rideDriverDistancePoll)window.r2rideDriverDistancePoll=setInterval(()=>{if(gpsRideId)refreshDriverTravelledDistance(gpsRideId,false);},20000);
+   }
    // The Start button is also used on My Rides, which has no map. Open the dashboard map after starting there.
    if(next==='in_progress'&&!$('driverMap')){location.replace('driver-dashboard.html');return;}
    if(next==='completed'){

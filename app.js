@@ -367,14 +367,16 @@
   if(!driverMap)return;
   const ride=driverMapRide;
   if(!ride)return;
-  const inProgress=ride.status==='in_progress';
-  const target=inProgress?ridePoint(ride.destination_text):ridePoint(ride.pickup_text);
+  // Once the driver marks Arrived, navigation switches to the passenger's destination.
+  // This map-only change does not start the ride meter or relax the GPS accuracy check.
+  const navigatingToDestination=['arrived','in_progress'].includes(ride.status);
+  const target=navigatingToDestination?ridePoint(ride.destination_text):ridePoint(ride.pickup_text);
   if(!target){
-   $('driverMapNote').textContent=inProgress?'Destination coordinates are not saved in this ride. Your current location is shown.':'Pickup coordinates are not saved in this ride. Your current location is shown.';
+   $('driverMapNote').textContent=navigatingToDestination?'Destination coordinates are not saved in this ride. Your current location is shown.':'Pickup coordinates are not saved in this ride. Your current location is shown.';
    if(driverRouteLayer){driverMap.removeLayer(driverRouteLayer);driverRouteLayer=null;}
    return;
   }
-  const label=inProgress?'Passenger destination':'Passenger pickup';
+  const label=navigatingToDestination?'Passenger destination':'Passenger pickup';
   // Always show the passenger's pickup/destination pin, even before driver GPS is available.
   if(!driverTargetMarker)driverTargetMarker=L.marker([target.lat,target.lng]).addTo(driverMap);
   else driverTargetMarker.setLatLng([target.lat,target.lng]);

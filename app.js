@@ -22,6 +22,34 @@
  [['dLoginShowPassword','dPassword'],['dRegisterShowPassword','dRegPassword'],['dConfirmShowPassword','dConfirmPassword']].forEach(([toggleId,inputId])=>listen(toggleId,'click',()=>{const btn=$(toggleId),input=$(inputId);if(!btn||!input)return;const show=input.type==='password';input.type=show?'text':'password';btn.textContent=show?'🙈 Hide':'👁 Show';btn.setAttribute('aria-label',show?'Hide password':'Show password');}));
 
  let user=null,profile=null,activeRide=null,channel=null;
+ let driverScreenWakeLock=null,driverScreenWakeLockWanted=false;
+ async function requestDriverScreenWakeLock(){
+  if(!driverScreenWakeLockWanted||document.visibilityState!=='visible')return;
+  if(!('wakeLock' in navigator)){
+   status('dStatus','Screen wake lock is not supported by this browser. Keep the screen awake manually during the ride.',true);
+   return;
+  }
+  if(driverScreenWakeLock&&!driverScreenWakeLock.released)return;
+  try{
+   driverScreenWakeLock=await navigator.wakeLock.request('screen');
+   driverScreenWakeLock.addEventListener('release',()=>{
+    driverScreenWakeLock=null;
+    if(driverScreenWakeLockWanted&&document.visibilityState==='visible')requestDriverScreenWakeLock();
+   });
+  }catch(error){
+   driverScreenWakeLock=null;
+   status('dStatus','Could not keep the screen awake: '+(error?.message||'Please keep the screen awake manually.'),true);
+  }
+ }
+ async function setDriverScreenWakeLock(active){
+  driverScreenWakeLockWanted=!!active;
+  if(driverScreenWakeLockWanted)await requestDriverScreenWakeLock();
+  else if(driverScreenWakeLock){const lock=driverScreenWakeLock;driverScreenWakeLock=null;try{await lock.release();}catch(_){}}
+ }
+ document.addEventListener('visibilitychange',()=>{
+  if(driverScreenWakeLockWanted&&document.visibilityState==='visible')requestDriverScreenWakeLock();
+ });
+
  async function current(){const {data}=await db.auth.getUser();user=data.user;if(user){const q=await db.from('profiles').select('id,full_name,phone,email,role,avatar_path').eq('id',user.id).maybeSingle();profile=q.data;}return user;}
  listen('pLogin','submit',async e=>{e.preventDefault();const button=$('pLogin')?.querySelector('button[type=submit],button:not([type])');if(button)button.disabled=true;status('pStatus','Signing in…');const {data,error}=await db.auth.signInWithPassword({email:v('pEmail'),password:$('pPassword').value});if(error){status('pStatus',error.message,true);if(button)button.disabled=false;return;}const p=await db.from('profiles').select('role').eq('id',data.user.id).maybeSingle();if(p.error||p.data?.role!=='passenger'){status('pStatus',p.error?.message||'This account is not registered as a passenger.',true);await db.auth.signOut();if(button)button.disabled=false;return;}location.href='book-ride.html';});
  listen('pRegister','submit',async e=>{e.preventDefault();const button=$('pRegister')?.querySelector('button[type=submit],button:not([type])');if(button)button.disabled=true;status('pStatus','Creating your account…');const {data,error}=await db.auth.signUp({email:v('pRegEmail'),password:$('pRegPassword').value,options:{data:{full_name:v('pName'),phone:v('pPhone')},emailRedirectTo:'https://sbishowkarma303-ship-it.github.io/R2Ride/book-ride.html'}});if(error){status('pStatus','Registration failed: '+error.message,true);if(button)button.disabled=false;return;}if(data.session&&data.user){const p=await db.from('profiles').select('role').eq('id',data.user.id).maybeSingle();if(p.data?.role==='passenger'){location.href='book-ride.html';return;}status('pStatus',p.error?.message||'Account created, but passenger profile setup is still completing. Please sign in in a moment.',true);if(button)button.disabled=false;return;}status('pStatus','Account created. Check your email and confirm your address. Then sign in; you will be taken directly to ride booking.');if(button)button.disabled=false;});
@@ -598,8 +626,8 @@
   const mapRide=gpsActiveRide||all.find(r=>['received','accepted','arrived','in_progress'].includes(r.status));
   if($('driverMap'))setDriverMapRide(mapRide||null);
   if(mapRide&&['accepted','arrived','in_progress'].includes(mapRide.status))focusDriverNavigation();
-  if(gpsActiveRide){startRideGpsTracking(gpsActiveRide.id);refreshDriverTravelledDistance(gpsActiveRide.id,true);if(!window.r2rideDriverDistancePoll)window.r2rideDriverDistancePoll=setInterval(()=>{if(gpsRideId)refreshDriverTravelledDistance(gpsRideId,false);},20000);}
-  else if(gpsRideId&&gpsWatchId!==null)stopRideGpsWatch();
+  if(gpsActiveRide){setDriverScreenWakeLock(true);startRideGpsTracking(gpsActiveRide.id);refreshDriverTravelledDistance(gpsActiveRide.id,true);if(!window.r2rideDriverDistancePoll)window.r2rideDriverDistancePoll=setInterval(()=>{if(gpsRideId)refreshDriverTravelledDistance(gpsRideId,false);},20000);}
+  else{setDriverScreenWakeLock(false);if(gpsRideId&&gpsWatchId!==null)stopRideGpsWatch();}
   const box=$('driverActiveRideActions')||$('driverRides');
   if(box){
    box.replaceChildren();
@@ -823,6 +851,7 @@
     return;
    }
    if(next==='in_progress'){
+    await setDriverScreenWakeLock(true);
     startRideGpsTracking(id);
     // Ask for a fresh post-start fix immediately; the preflight fix above
     // only confirms GPS readiness and is deliberately not counted as travel.
@@ -835,6 +864,7 @@
    // The Start button is also used on My Rides, which has no map. Open the dashboard map after starting there.
    if(next==='in_progress'&&!$('driverMap')){location.replace('driver-dashboard.html');return;}
    if(next==='completed'){
+    await setDriverScreenWakeLock(false);
     stopRideGpsWatch();gpsRideId=null;gpsBuffer=[];gpsLastRecordedAt=0;
     report('Ride completed. Fare verification is queued. If GPS samples are missing, the fare worker will require manual review; no distance or fare is guessed.');
    }else report('Ride updated: '+next);

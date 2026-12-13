@@ -203,7 +203,7 @@
  function fareStatusForPassenger(r){
   if(['verified','finalized'].includes(r.fare_status)&&r.final_fare_npr!=null)return 'Final fare: NPR '+Math.round(Number(r.final_fare_npr)).toLocaleString('en-NP');
   if(r.fare_status==='review_required')return 'Fare requires admin review. No distance or fare has been guessed.';
-  if(['queued','processing','retrying'].includes(r.fare_status))return 'Final fare is being verified…';
+  if(['queued','processing','retrying'].includes(r.fare_status))return 'Your final fare is being calculated. Please wait.';
   return 'Final fare is not available yet.';
  }
  function renderPassengerCompletionFeedback(ride,container){
@@ -328,7 +328,7 @@
    return text;
   }
   if(r.fare_status==='review_required')return 'Fare requires admin review. No distance or fare has been guessed.';
-  if(['queued','processing','retrying'].includes(r.fare_status))return 'Final fare is being verified…';
+  if(['queued','processing','retrying'].includes(r.fare_status))return 'Your final fare is being calculated. Please wait.';
   return 'Final fare is not available yet.';
  }
  async function refreshDriverCompletedFares(){
@@ -872,7 +872,7 @@
    if(next==='completed'){
     await setDriverScreenWakeLock(false);
     stopRideGpsWatch();gpsRideId=null;gpsBuffer=[];gpsLastRecordedAt=0;
-    report('Ride completed. Fare verification is queued. If GPS samples are missing, the fare worker will require manual review; no distance or fare is guessed.');
+    report('Ride completed. Your final fare is being calculated. Please wait. If verification cannot confirm the road distance, the ride will be sent for admin review; no distance or fare is guessed.');
    }else report('Ride updated: '+next);
    try{await loadDriver();}catch(refreshError){
     report(next==='completed'?'Ride completed. Refresh My Rides to see the updated status.':'Ride updated, but the list could not refresh: '+(refreshError?.message||'Please refresh.'),next!=='completed');

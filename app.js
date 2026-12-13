@@ -374,7 +374,16 @@
    if(driverRouteLayer){driverMap.removeLayer(driverRouteLayer);driverRouteLayer=null;}
    return;
   }
-  if(!driverMapMarker)return;
+  const label=inProgress?'Passenger destination':'Passenger pickup';
+  // Always show the passenger's pickup/destination pin, even before driver GPS is available.
+  if(!driverTargetMarker)driverTargetMarker=L.marker([target.lat,target.lng]).addTo(driverMap);
+  else driverTargetMarker.setLatLng([target.lat,target.lng]);
+  driverTargetMarker.bindPopup(label);
+  if(!driverMapMarker){
+   if(!driverMapHasFramedRoute)driverMap.setView([target.lat,target.lng],15);
+   $('driverMapNote').textContent=label+' pin is shown. Waiting for your GPS location to calculate the road route.';
+   return;
+  }
   const here=driverMapMarker.getLatLng();
   if(!Number.isFinite(here.lat)||!Number.isFinite(here.lng)||!Number.isFinite(target.lat)||!Number.isFinite(target.lng)){
    $('driverMapNote').textContent='Route not requested: GPS or passenger coordinates are invalid. Refresh your location and try again.';
@@ -383,10 +392,6 @@
   const now=Date.now();
   if(!force&&now-driverMapLastRouteAt<12000)return;
   driverMapLastRouteAt=now;
-  const label=inProgress?'Passenger destination':'Passenger pickup';
-  if(!driverTargetMarker)driverTargetMarker=L.marker([target.lat,target.lng]).addTo(driverMap);
-  else driverTargetMarker.setLatLng([target.lat,target.lng]);
-  driverTargetMarker.bindPopup(label);
   $('driverMapNote').textContent=inProgress?'Route from your current position to the passenger destination.':'Route from your current position to the passenger pickup.';
   const selectedOsrm=selectR2RideOsrm([{lat:here.lat,lng:here.lng},target]);
   const routePath=selectedOsrm.prefix+'/route/v1/driving/'+here.lng+','+here.lat+';'+target.lng+','+target.lat+'?overview=full&geometries=geojson&steps=true';
@@ -412,7 +417,7 @@
   const coords=route.geometry.coordinates.map(p=>[p[1],p[0]]);
   if(driverRouteLayer)driverMap.removeLayer(driverRouteLayer);
   driverRouteLayer=L.polyline(coords,{color:'#ff7417',weight:5,opacity:.9}).addTo(driverMap);
-  if(force&&!driverMapHasFramedRoute){driverMap.fitBounds(L.latLngBounds(coords),{padding:[28,28],maxZoom:16});driverMapHasFramedRoute=true;}
+  if(!driverMapHasFramedRoute){driverMap.fitBounds(L.latLngBounds(coords),{padding:[28,28],maxZoom:16});driverMapHasFramedRoute=true;}
   const remaining=route.distance/1000,eta=Math.max(1,Math.round(route.duration/60));
   const metric=$('driverNavMetrics');
   if(metric){metric.dataset.remainingKm=String(remaining);metric.textContent='Distance remaining: '+remaining.toFixed(2)+' km · Estimated time: '+eta+' min · Distance travelled since Start: '+driverTravelledKm.toFixed(2)+' km';}

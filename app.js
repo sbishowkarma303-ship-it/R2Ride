@@ -394,7 +394,7 @@
   const now=Date.now();
   if(!force&&now-driverMapLastRouteAt<12000)return;
   driverMapLastRouteAt=now;
-  $('driverMapNote').textContent=inProgress?'Route from your current position to the passenger destination.':'Route from your current position to the passenger pickup.';
+  $('driverMapNote').textContent=navigatingToDestination?'Route from your current position to the passenger destination.':'Route from your current position to the passenger pickup.';
   const selectedOsrm=selectR2RideOsrm([{lat:here.lat,lng:here.lng},target]);
   const routePath=selectedOsrm.prefix+'/route/v1/driving/'+here.lng+','+here.lat+';'+target.lng+','+target.lat+'?overview=full&geometries=geojson&steps=true';
   let route=null,lastError=null;
@@ -427,10 +427,10 @@
   const next=steps.find(step=>Number(step.distance)>0)||steps[0];
   const instruction=$('driverNextTurn');
   if(instruction){
-   if(inProgress&&next){
+   if(navigatingToDestination&&next){
     const type=next.maneuver.type||'continue',modifier=next.maneuver.modifier||'';
     instruction.textContent='Next: '+type.replace(/_/g,' ')+(modifier?' '+modifier:'')+(next.name?' onto '+next.name:'')+' · '+(Number(next.distance)/1000).toFixed(2)+' km';
-   }else instruction.textContent=inProgress?'Follow the highlighted road route to the destination.':'Follow the highlighted route to the passenger pickup.';
+   }else instruction.textContent=navigatingToDestination?'Follow the highlighted road route to the destination.':'Follow the highlighted route to the passenger pickup.';
   }
   $('driverMapNote').textContent=label+' · OSRM road route updated. Map movement is under your control';
  }

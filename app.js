@@ -684,7 +684,7 @@
  }
  listen('refreshRequests','click',loadDriverRequests);
 
- let gpsWatchId=null,gpsRideId=null,gpsBuffer=[],gpsFlushTimer=null,gpsSampleTimer=null,gpsPositionRequestPending=false,gpsLastRecordedAt=0,gpsFlushPromise=null;
+ let gpsWatchId=null,gpsRideId=null,gpsBuffer=[],gpsFlushTimer=null,gpsSampleTimer=null,gpsPositionRequestPending=false,gpsLastRecordedAt=0,gpsLastSampleNo=0,gpsFlushPromise=null;
  function flushRideGps(rideId){
   if(!rideId)return Promise.resolve(false);
   // Share one in-flight upload so completion waits for the actual request.
@@ -751,9 +751,15 @@
   if(!c||now-gpsLastRecordedAt<5000)return;
   // Ignore stale browser-cached positions rather than storing old GPS time.
   if(Math.abs(now-recordedAt)>30000)return;
-  if(!Number.isFinite(c.latitude)||!Number.isFinite(c.longitude)||!Number.isFinite(c.accuracy)||c.accuracy<=0||c.accuracy>50)return;
-  const sampleNo=Math.floor(recordedAt/1000);
+  if(!Number.isFinite(c.latitude)||!Number.isFinite(c.longitude)||!Number.isFinite(c.accuracy)||c.accuracy<=0)return;
+  if(c.accuracy>50){
+   status('dStatus','GPS fix received, but accuracy is '+Math.round(c.accuracy)+' m. Ride recording needs 50 m or better; keep location enabled and wait for a better fix.',true);
+   return;
+  }
+  // Keep sample numbers strictly increasing during this browser session.
+  const sampleNo=Math.max(Math.floor(recordedAt/1000),gpsLastSampleNo+1);
   if(gpsBuffer.some(sample=>sample.sample_no===sampleNo))return;
+  gpsLastSampleNo=sampleNo;
   gpsLastRecordedAt=now;
   gpsBuffer.push({
    sample_no:sampleNo,
@@ -772,7 +778,7 @@
   const continuingSameRide=gpsRideId===rideId;
   stopRideGpsWatch();
   gpsRideId=rideId;
-  if(!continuingSameRide){gpsLastRecordedAt=0;gpsBuffer=[];}
+  if(!continuingSameRide){gpsLastRecordedAt=0;gpsLastSampleNo=0;gpsBuffer=[];}
   status('dStatus','Recording ride GPS every 5 seconds. Keep this page open and location enabled until the ride is completed.');
   const onPosition=position=>recordRideGpsPosition(position,rideId);
   const onError=error=>{

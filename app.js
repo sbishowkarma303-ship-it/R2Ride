@@ -327,7 +327,7 @@
    if(r.driver_earnings_npr!=null)text+=' · Your earnings: NPR '+Math.round(Number(r.driver_earnings_npr)).toLocaleString('en-NP');
    return text;
   }
-  if(r.fare_status==='review_required')return 'Fare requires admin review.';
+  if(r.fare_status==='review_required')return 'Fare requires admin review. No distance or fare has been guessed.';
   if(['queued','processing','retrying'].includes(r.fare_status))return 'Final fare is being verified…';
   return 'Final fare is not available yet.';
  }

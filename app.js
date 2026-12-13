@@ -433,7 +433,11 @@
   $('driverMapNote').textContent=label+' · OSRM road route updated. Map movement is under your control';
  }
  function setDriverMapRide(ride){
-  if((driverMapRide?.id||null)!==(ride?.id||null))driverMapHasFramedRoute=false;
+  // Reframe when a ride is assigned or when navigation switches from pickup to destination.
+  if((driverMapRide?.id||null)!==(ride?.id||null)||(driverMapRide?.status||null)!==(ride?.status||null)){
+   driverMapHasFramedRoute=false;
+   driverMapLastRouteAt=0;
+  }
   driverMapRide=ride||null;
   if(!driverMap)return;
   if(!ride){

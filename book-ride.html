@@ -135,6 +135,11 @@ window.r2rideUseMyLocation=function(){
 (function(){
  const $=id=>document.getElementById(id);
  const OSRM_BASE='https://desktop-ba45l71.tail596d34.ts.net';
+ const OSRM_BUTWAL_BOUNDS={west:83.045,east:83.839,south:27.479,north:27.931};
+ function osrmPrefix(points){
+  const inButwal=points.every(p=>Number.isFinite(p.lat)&&Number.isFinite(p.lng)&&p.lng>=OSRM_BUTWAL_BOUNDS.west&&p.lng<=OSRM_BUTWAL_BOUNDS.east&&p.lat>=OSRM_BUTWAL_BOUNDS.south&&p.lat<=OSRM_BUTWAL_BOUNDS.north);
+  return inButwal?'/butwal':'';
+ }
  let target='pickup',pickupMarker=null,destinationMarker=null,routeLayer=null,pickupPoint=null,destinationPoint=null;
 const map=L.map('rideMap').setView([27.86,83.55],11);
  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);
@@ -178,9 +183,10 @@ const map=L.map('rideMap').setView([27.86,83.55],11);
   if(!pickupPoint||!destinationPoint){$('routeInfo').textContent='Select both pins to preview the road route. Destination can be left blank for a metered ride.';return;}
   $('routeInfo').textContent='Finding the road route…';
   try{
-   const path='/route/v1/driving/'+pickupPoint.lng+','+pickupPoint.lat+';'+destinationPoint.lng+','+destinationPoint.lat+'?alternatives=3&steps=true&overview=full&geometries=geojson';
+   const prefix=osrmPrefix([pickupPoint,destinationPoint]);
+   const path=prefix+'/route/v1/driving/'+pickupPoint.lng+','+pickupPoint.lat+';'+destinationPoint.lng+','+destinationPoint.lat+'?alternatives=3&steps=true&overview=full&geometries=geojson';
    let data=null,lastError=null;
-   for(const endpoint of [OSRM_BASE,'https://router.project-osrm.org']){
+   for(const endpoint of [OSRM_BASE]){
     try{
      const response=await fetch(endpoint+path,{signal:AbortSignal.timeout(9000)});
      if(!response.ok)throw new Error('Routing service HTTP '+response.status);
@@ -189,7 +195,7 @@ const map=L.map('rideMap').setView([27.86,83.55],11);
      data=result;break;
     }catch(error){lastError=error;}
    }
-   if(!data)throw new Error(lastError?.message||'Both road-routing services are unavailable');
+   if(!data)throw new Error(lastError?.message||'Local OSRM is unavailable');
    const roadPattern=/chilangdi|chilangi|chilgdi|chappani|ramdi|garandada/i;
    const routeNames=route=>route.legs.flatMap(leg=>leg.steps||[]).map(step=>[step.name,step.ref].filter(Boolean).join(' '));
    const preferred=data.routes.find(route=>routeNames(route).some(name=>roadPattern.test(name)));
@@ -197,7 +203,7 @@ const map=L.map('rideMap').setView([27.86,83.55],11);
    routeLayer=L.geoJSON(route.geometry,{style:{color:'#ff7417',weight:5,opacity:.9}}).addTo(map);
    map.fitBounds(routeLayer.getBounds(),{padding:[25,25]});
    $('routeInfo').textContent='Road route preview: '+(route.distance/1000).toFixed(2)+' km · estimated drive '+Math.round(route.duration/60)+' min.'+(preferred?' · Via Chilangi–Chappani–Ramdi Road.':' · The routing service did not identify Chilangi–Chappani–Ramdi Road in its alternatives; showing its best available route.')+' Final fare uses the verified ride meter.';
-  }catch(e){$('routeInfo').textContent='Pins are saved, but road route preview is unavailable: '+e.message+'. Your local OSRM and public routing service could not provide a route. Pins are still saved.';}
+  }catch(e){$('routeInfo').textContent='Pins are saved, but road route preview is unavailable: '+e.message+'. Your local OSRM service could not provide a route. Pins are still saved.';}
  }
  $('searchPlace').addEventListener('click',searchPlaces);
  $('placeSearch').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();searchPlaces();}});

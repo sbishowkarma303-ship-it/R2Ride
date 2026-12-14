@@ -124,13 +124,11 @@
    const selected=selectR2RideOsrm([from,to]);
    const path=selected.prefix+'/route/v1/driving/'+from.lng+','+from.lat+';'+to.lng+','+to.lat+'?overview=false';
    let data=null,lastError=null;
-   for(const endpoint of [selected.base,'https://router.project-osrm.org']){
-    try{const response=await fetch(endpoint+path,{signal:AbortSignal.timeout(9000)});if(!response.ok)throw new Error('Routing service HTTP '+response.status);const result=await response.json();if(result.code!=='Ok'||!result.routes?.length)throw new Error(result.message||'No road route found');data=result;break;}catch(error){lastError=error;}
-   }
+   try{const response=await fetch(selected.base+path,{signal:AbortSignal.timeout(12000),mode:'cors',cache:'no-store'});if(!response.ok)throw new Error('Local OSRM HTTP '+response.status);const result=await response.json();if(result.code!=='Ok'||!result.routes?.length)throw new Error(result.message||'Local OSRM found no road route');data=result;}catch(error){lastError=error;}
    if(!data)throw new Error(lastError?.message||'Road routing services are unavailable');
    const km=data.routes[0].distance/1000,amount=Math.round(base+perKm*km);
    return {text:'Estimated fare: NPR '+amount.toLocaleString('en-NP')+' · '+km.toFixed(2)+' road km (estimate only)',amount,km};
-  }catch(e){return {text:'Fare estimate unavailable — road route could not be calculated.',amount:null};}
+  }catch(e){return {text:'Fare estimate unavailable — '+(e?.message||'local road routing failed')+'.',amount:null};}
  }
  let passengerFareRulesCache=null,passengerFareRulesPromise=null;
  async function getPassengerFareRules(){
@@ -426,7 +424,7 @@
   const selectedOsrm=selectR2RideOsrm([{lat:here.lat,lng:here.lng},target]);
   const routePath=selectedOsrm.prefix+'/route/v1/driving/'+here.lng+','+here.lat+';'+target.lng+','+target.lat+'?overview=full&geometries=geojson&steps=true';
   let route=null,lastError=null;
-  for(const endpoint of [selectedOsrm.base,'https://router.project-osrm.org']){
+  for(const endpoint of [selectedOsrm.base]){
    try{
     const requestUrl=endpoint+routePath;
     const response=await fetch(requestUrl,{signal:AbortSignal.timeout(12000),mode:'cors',cache:'no-store'});

@@ -129,7 +129,7 @@ window.r2rideUseMyLocation=function(){
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-config.js"></script>
-<script src="app.js?v=20261214-local-osrm-route-fix"></script>
+<script src="app.js?v=20261214-route-retry-fix-1"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 (function(){
@@ -178,32 +178,38 @@ const map=L.map('rideMap').setView([27.86,83.55],11);
  }));
  $('choosePickup').addEventListener('click',()=>setTarget('pickup'));
  $('chooseDestination').addEventListener('click',()=>setTarget('destination'));
+ let routeRequestId=0;
  async function drawRoute(){
+  const requestId=++routeRequestId;
   if(routeLayer){map.removeLayer(routeLayer);routeLayer=null;}
   if(!pickupPoint||!destinationPoint){$('routeInfo').textContent='Select both pins to preview the road route. Destination can be left blank for a metered ride.';return;}
-  $('routeInfo').textContent='Finding the road route…';
+  const start={...pickupPoint},end={...destinationPoint};
+  $('routeInfo').textContent='Finding the road route on local OSRM…';
   try{
-   const prefix=osrmPrefix([pickupPoint,destinationPoint]);
-   const path=prefix+'/route/v1/driving/'+pickupPoint.lng+','+pickupPoint.lat+';'+destinationPoint.lng+','+destinationPoint.lat+'?alternatives=3&steps=true&overview=full&geometries=geojson';
+   const prefix=osrmPrefix([start,end]);
+   const path=prefix+'/route/v1/driving/'+start.lng+','+start.lat+';'+end.lng+','+end.lat+'?alternatives=3&steps=true&overview=full&geometries=geojson';
    let data=null,lastError=null;
-   for(const endpoint of [OSRM_BASE]){
+   for(let attempt=0;attempt<2;attempt++){
     try{
-     const response=await fetch(endpoint+path,{signal:AbortSignal.timeout(9000)});
-     if(!response.ok)throw new Error('Routing service HTTP '+response.status);
+     const response=await fetch(OSRM_BASE+path,{mode:'cors',cache:'no-store',signal:AbortSignal.timeout(12000)});
+     if(!response.ok)throw new Error('Local OSRM HTTP '+response.status);
      const result=await response.json();
-     if(result.code!=='Ok'||!result.routes?.length)throw new Error(result.message||'No road route found');
+     if(result.code!=='Ok'||!result.routes?.length)throw new Error(result.message||'OSRM found no road route');
      data=result;break;
-    }catch(error){lastError=error;}
+    }catch(error){lastError=error;if(attempt===0)await new Promise(resolve=>setTimeout(resolve,700));}
+    if(requestId!==routeRequestId)return;
    }
+   if(requestId!==routeRequestId)return;
    if(!data)throw new Error(lastError?.message||'Local OSRM is unavailable');
    const roadPattern=/chilangdi|chilangi|chilgdi|chappani|ramdi|garandada/i;
    const routeNames=route=>route.legs.flatMap(leg=>leg.steps||[]).map(step=>[step.name,step.ref].filter(Boolean).join(' '));
    const preferred=data.routes.find(route=>routeNames(route).some(name=>roadPattern.test(name)));
    const route=preferred||data.routes[0];
+   if(!route.geometry?.coordinates?.length)throw new Error('OSRM returned a route without map geometry');
    routeLayer=L.geoJSON(route.geometry,{style:{color:'#ff7417',weight:5,opacity:.9}}).addTo(map);
    map.fitBounds(routeLayer.getBounds(),{padding:[25,25]});
-   $('routeInfo').textContent='Road route preview: '+(route.distance/1000).toFixed(2)+' km · estimated drive '+Math.round(route.duration/60)+' min.'+(preferred?' · Via Chilangi–Chappani–Ramdi Road.':' · The routing service did not identify Chilangi–Chappani–Ramdi Road in its alternatives; showing its best available route.')+' Final fare uses the verified ride meter.';
-  }catch(e){$('routeInfo').textContent='Pins are saved, but road route preview is unavailable: '+e.message+'. Your local OSRM service could not provide a route. Pins are still saved.';}
+   $('routeInfo').textContent='Road route preview: '+(route.distance/1000).toFixed(2)+' km · estimated drive '+Math.round(route.duration/60)+' min.'+(preferred?' · Via Chilangi–Chappani–Ramdi Road.':' · Showing the best local OSRM route returned.')+' Final fare uses the verified ride meter.';
+  }catch(e){if(requestId!==routeRequestId)return;$('routeInfo').textContent='Pins are saved, but local OSRM route preview failed: '+e.message+'. Check that the Butwal OSRM service and Tailscale Funnel are online. Pins are still saved.';}
  }
  $('searchPlace').addEventListener('click',searchPlaces);
  $('placeSearch').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();searchPlaces();}});

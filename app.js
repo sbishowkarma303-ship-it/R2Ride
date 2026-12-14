@@ -146,12 +146,12 @@
   const amountEl=$('estimateAmount'),detailsEl=$('estimateDetails');
   const pickup=v('pickup'),destination=v('destination'),vehicle=v('rideVehicle');
   const key=[pickup,destination,vehicle].join('|');
-  if(box.dataset.key===key)return;
-  box.dataset.key=key;
+  if(box.dataset.key===key&&(box.dataset.state==='success'||box.dataset.state==='loading'))return;
+  box.dataset.key=key;box.dataset.state='loading';
   const requestKey=key;
   const show=(amount,details)=>{if(box.dataset.key!==requestKey)return;if(amountEl)amountEl.textContent=amount;if(detailsEl)detailsEl.textContent=details;};
-  if(!pickup){show('—','Select your pickup pin and destination pin to calculate the estimated fare.');return;}
-  if(!destination){show('—','Select your destination to calculate the estimated fare by road distance.');return;}
+  if(!pickup){show('—','Select your pickup pin and destination pin to calculate the estimated fare.');box.dataset.state='success';return;}
+  if(!destination){show('—','Select your destination to calculate the estimated fare by road distance.');box.dataset.state='success';return;}
   show('Calculating…','Calculating the road distance and estimated fare.');
   try{
    const rules=await getPassengerFareRules();
@@ -167,8 +167,10 @@
    if(box.dataset.key!==requestKey)return;
    if(result.amount==null)throw new Error(result.text);
    show('NPR '+Math.round(result.amount).toLocaleString('en-NP'),result.km.toFixed(2)+' km by road · '+(vehicle==='car'?'Car':'Motorbike')+' · Estimated fare');
+   box.dataset.state='success';
   }catch(error){
    show('Could not calculate',error.message||'Please check your internet and try again.');
+   box.dataset.state='error';
   }
  }
  async function appendDriverEstimate(card,ride){

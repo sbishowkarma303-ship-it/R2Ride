@@ -7,6 +7,21 @@
   <meta name="description" content="R2Ride — Nepal-first rides. Move your way.">
   <title>R2Ride — Move your way</title>
   <link rel="stylesheet" href="styles.css">
+  <style>
+    .survey-invite{display:block;max-width:760px;margin:28px auto 0;padding:3px;border-radius:22px;background:linear-gradient(110deg,#ff8a24,#ffd08a,#ff8a24);text-decoration:none;color:#101827;box-shadow:0 14px 38px #0006;transition:transform .18s ease,box-shadow .18s ease}
+    .survey-invite:hover,.survey-invite:focus-visible{transform:translateY(-3px);box-shadow:0 18px 44px #0008;outline:3px solid #fff;outline-offset:3px}
+    .survey-card{display:flex;align-items:center;gap:22px;padding:24px 26px;border-radius:19px;background:linear-gradient(135deg,#fff8ed,#fff 62%,#ffefd9);text-align:left}
+    .survey-art{flex:0 0 104px;width:104px;height:104px;display:grid;place-items:center;border-radius:22px;background:#102039;color:#ff922e}
+    .survey-art svg{width:76px;height:76px}
+    .survey-copy{min-width:0;flex:1}
+    .survey-kicker{margin:0 0 6px;color:#d86d0d;font-size:12px;font-weight:850;letter-spacing:.13em;text-transform:uppercase}
+    .survey-copy h2{margin:0 0 7px;font-size:clamp(20px,4vw,29px);line-height:1.15;color:#102039}
+    .survey-copy p{margin:0;color:#334155;line-height:1.5;font-size:14px}
+    .survey-cta{display:inline-flex;align-items:center;gap:9px;margin-top:15px;padding:12px 18px;border-radius:999px;background:#f58220;color:white;font-weight:800;font-size:14px;box-shadow:0 4px 0 #c65c0c}
+    .survey-note{display:block;margin-top:12px;color:#cbd5e1;font-size:12px;text-align:center}
+    @media(max-width:520px){.survey-invite{margin:20px 4px 0}.survey-card{gap:14px;padding:18px 15px}.survey-art{flex-basis:72px;width:72px;height:72px;border-radius:17px}.survey-art svg{width:55px;height:55px}.survey-copy p{font-size:13px}.survey-cta{padding:11px 15px;font-size:13px}}
+    @media(prefers-reduced-motion:reduce){.survey-invite{transition:none}}
+  </style>
 </head>
 <body>
   <main class="home">
@@ -19,6 +34,28 @@
         <a class="choice secondary" href="driver.html">Driver</a>
       </div>
     </section>
+
+    <a class="survey-invite" href="passenger-survey.html" aria-label="Open the R2Ride passenger survey">
+      <div class="survey-card">
+        <div class="survey-art" aria-hidden="true">
+          <svg viewBox="0 0 96 96" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M30 18h36a8 8 0 0 1 8 8v53H22V26a8 8 0 0 1 8-8Z" stroke="currentColor" stroke-width="5" stroke-linejoin="round"/>
+            <path d="M38 18v-5a10 10 0 0 1 20 0v5" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>
+            <path d="m33 43 6 6 11-13M33 65l6 6 11-13" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M58 44h9M58 66h9" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
+            <path d="m72 12 5-5m4 13 7-1" stroke="#ff922e" stroke-width="4" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <div class="survey-copy">
+          <p class="survey-kicker">Your voice matters · तपाईंको विचार</p>
+          <h2>R2Ride Passenger Survey</h2>
+          <p>Help us build a better ride experience. It only takes a few minutes to share your opinion.</p>
+          <span class="survey-cta">Take the Survey <span aria-hidden="true">→</span></span>
+        </div>
+      </div>
+    </a>
+    <span class="survey-note">Tap anywhere on the invitation to participate · सर्वेक्षणमा सहभागी हुनुहोस्</span>
+
     <footer>R2Ride · Nepal</footer>
   </main>
 </body>

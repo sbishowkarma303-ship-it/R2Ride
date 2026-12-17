@@ -4,36 +4,62 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#101827">
-<title>R2Ride Passenger Survey</title>
+<meta name="description" content="Share your opinion and help improve R2Ride in Butwal.">
+<title>R2Ride Passenger Survey — Butwal</title>
 <style>
-:root{color-scheme:dark;--navy:#101827;--panel:#182438;--orange:#ff8a24;--muted:#c4cedb}
-*{box-sizing:border-box}
-body{margin:0;background:var(--navy);color:#fff;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif}
-header{padding:28px 18px 22px;text-align:center;background:linear-gradient(145deg,#101827,#1b2b42)}
-.brand{font-weight:800;letter-spacing:.08em;color:var(--orange);font-size:13px}
-h1{font-size:clamp(25px,5vw,36px);margin:9px 0 8px}
-.sub{margin:0 auto;max-width:620px;color:var(--muted);line-height:1.55;font-size:15px}
-main{max-width:850px;margin:22px auto;padding:0 14px 30px}
-.notice{background:var(--panel);border:1px solid #2c3b52;border-radius:14px;padding:15px 16px;margin-bottom:16px;color:#e7edf5;font-size:14px;line-height:1.55}
-.notice strong{color:var(--orange)}
-.frame-wrap{background:#fff;border-radius:14px;overflow:hidden;min-height:700px;box-shadow:0 12px 35px #0005}
-iframe{display:block;width:100%;height:1500px;border:0;background:#fff}
-footer{text-align:center;color:#9eacbf;font-size:12px;padding:0 12px 24px}
-@media(max-width:600px){header{padding:23px 14px 18px}main{margin:14px auto;padding:0 9px 22px}.notice{font-size:13px}.frame-wrap{border-radius:10px}iframe{height:1750px}}
+:root{color-scheme:dark;--bg:#0d1728;--panel:#17263b;--line:#30445e;--orange:#ff8a24;--muted:#c4cedb}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#fff;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif}
+header{padding:25px 16px 18px;text-align:center;background:linear-gradient(145deg,#101827,#203957)}
+.brand{font-size:13px;font-weight:900;letter-spacing:.1em;color:var(--orange)}h1{font-size:clamp(26px,6vw,36px);margin:8px 0 4px}.sub{margin:0 auto;max-width:600px;color:var(--muted)}
+main{max-width:720px;margin:16px auto;padding:0 12px 34px}.intro{padding:13px 15px;background:var(--panel);border:1px solid var(--line);border-radius:13px;margin-bottom:13px}
+fieldset{border:1px solid var(--line);border-radius:13px;background:var(--panel);padding:15px;margin:12px 0}legend{font-weight:750;padding:0 5px}
+label.choice{display:flex;gap:10px;align-items:flex-start;padding:9px 10px;margin:5px 0;border-radius:9px;background:#ffffff08;cursor:pointer}
+input[type=radio],input[type=checkbox]{accent-color:var(--orange);width:18px;height:18px;flex:none;margin:2px 0 0}
+input[type=text],textarea,select{width:100%;border:1px solid var(--line);border-radius:9px;background:#0f1b2d;color:#fff;padding:12px;font:inherit}
+textarea{min-height:95px;resize:vertical}.hint{color:var(--muted);font-size:13px;margin:4px 0 8px}
+button{width:100%;border:0;border-radius:11px;background:var(--orange);color:#171717;font-weight:850;font-size:17px;padding:15px;cursor:pointer}
+button:disabled{opacity:.65;cursor:wait}.status{margin:12px 0;padding:12px;border-radius:10px;display:none}.status.show{display:block}.success{background:#123b2b;color:#c6ffe0}.error{background:#512322;color:#ffe0dc}
+footer{text-align:center;color:#9eacbf;font-size:12px;padding:0 10px 22px}
 </style>
 </head>
 <body>
-<header>
-  <div class="brand">R2RIDE · MOVE YOUR WAY</div>
-  <h1>Passenger Survey</h1>
-  <p class="sub">Help us understand how people travel and what they need from a ride-booking service.<br>यात्रु सर्वेक्षणमा सहभागी भएर आफ्नो विचार दिनुहोस्।</p>
-</header>
+<header><div class="brand">R2RIDE · MOVE YOUR WAY</div><h1>Passenger Survey</h1><p class="sub">Help us build a better ride experience in Butwal.<br>बुटवलमा राम्रो राइड सेवा बनाउन आफ्नो विचार दिनुहोस्।</p></header>
 <main>
-  <div class="notice"><strong>Your opinion matters.</strong> Please answer the questions below. You can select more than one answer wherever the form allows it. Thank you for supporting R2Ride!</div>
-  <div class="frame-wrap">
-    <iframe title="R2Ride Passenger Survey form" src="https://airtable.com/appTcLOsWbBx8PEpp/paggGsefBIzhkvUou/form" loading="eager" referrerpolicy="strict-origin-when-cross-origin" allow="clipboard-write"></iframe>
-  </div>
-</main>
-<footer>R2Ride — Move your way</footer>
-</body>
-</html>
+<div class="intro"><strong style="color:var(--orange)">Your opinion matters!</strong><br>This quick survey helps us understand passenger needs. Select more than one answer where shown. Your answers are collected for R2Ride service planning.</div>
+<form id="survey">
+<fieldset><legend>1. Preferred language / भाषा</legend><label class="choice"><input type="radio" name="language" value="नेपाली" required> नेपाली</label><label class="choice"><input type="radio" name="language" value="English"> English</label></fieldset>
+<fieldset><legend>2. Your age group / उमेर समूह</legend><label class="choice"><input type="radio" name="age" value="Under 18" required> Under 18</label><label class="choice"><input type="radio" name="age" value="18–24" required> 18–24</label><label class="choice"><input type="radio" name="age" value="25–34" required> 25–34</label><label class="choice"><input type="radio" name="age" value="35–44" required> 35–44</label><label class="choice"><input type="radio" name="age" value="45+" required> 45+</label></fieldset>
+<fieldset><legend>3. Where in Butwal do you live or travel most? / बुटवलको कुन क्षेत्रमा बढी यात्रा गर्नुहुन्छ?</legend><input type="text" name="location" maxlength="120" placeholder="e.g. Traffic Chowk, Devinagar, Kalikanagar" required></fieldset>
+<fieldset><legend>4. How often do you travel? / तपाईं कति पटक यात्रा गर्नुहुन्छ?</legend><label class="choice"><input type="radio" name="frequency" value="Daily" required> Daily</label><label class="choice"><input type="radio" name="frequency" value="A few times a week" required> A few times a week</label><label class="choice"><input type="radio" name="frequency" value="Weekly" required> Weekly</label><label class="choice"><input type="radio" name="frequency" value="A few times a month" required> A few times a month</label><label class="choice"><input type="radio" name="frequency" value="Rarely" required> Rarely</label></fieldset>
+<fieldset><legend>5. What transport do you usually use? / सामान्यतया कुन यातायात प्रयोग गर्नुहुन्छ?</legend><p class="hint">Select all that apply / मिल्ने सबै छान्नुहोस्</p><label class="choice"><input type="checkbox" name="transport" value="Motorcycle taxi"> Motorcycle taxi</label><label class="choice"><input type="checkbox" name="transport" value="Car taxi"> Car taxi</label><label class="choice"><input type="checkbox" name="transport" value="Bus"> Bus</label><label class="choice"><input type="checkbox" name="transport" value="Private vehicle"> Private vehicle</label><label class="choice"><input type="checkbox" name="transport" value="Walking"> Walking</label><label class="choice"><input type="checkbox" name="transport" value="Other"> Other</label></fieldset>
+<fieldset><legend>6. Which R2Ride vehicle would you prefer? / कुन सवारी रोज्नुहुन्छ?</legend><label class="choice"><input type="radio" name="vehicle" value="Bike" required> Bike</label><label class="choice"><input type="radio" name="vehicle" value="Car" required> Car</label><label class="choice"><input type="radio" name="vehicle" value="Both" required> Both</label></fieldset>
+<fieldset><legend>7. What do you think about the proposed fares? / प्रस्तावित भाडाबारे तपाईंको विचार?</legend><label class="choice"><input type="radio" name="fare" value="Affordable" required> Affordable</label><label class="choice"><input type="radio" name="fare" value="Reasonable" required> Reasonable</label><label class="choice"><input type="radio" name="fare" value="Expensive" required> Expensive</label><label class="choice"><input type="radio" name="fare" value="Not sure" required> Not sure</label></fieldset>
+<fieldset><legend>8. Which features are important to you? / तपाईंका लागि कुन सुविधाहरू महत्त्वपूर्ण छन्?</legend><p class="hint">Select all that apply / मिल्ने सबै छान्नुहोस्</p><label class="choice"><input type="checkbox" name="features" value="Safety"> Safety</label><label class="choice"><input type="checkbox" name="features" value="Affordable fare"> Affordable fare</label><label class="choice"><input type="checkbox" name="features" value="Fast pickup"> Fast pickup</label><label class="choice"><input type="checkbox" name="features" value="Live tracking"> Live tracking</label><label class="choice"><input type="checkbox" name="features" value="Driver details"> Driver details</label><label class="choice"><input type="checkbox" name="features" value="Cashless payment"> Cashless payment</label><label class="choice"><input type="checkbox" name="features" value="Customer support"> Customer support</label></fieldset>
+<fieldset><legend>9. Is ride booking service available and convenient in your area? / तपाईंको क्षेत्रमा राइड बुकिङ सेवा उपलब्ध र सहज छ?</legend><label class="choice"><input type="radio" name="availability" value="Yes" required> Yes</label><label class="choice"><input type="radio" name="availability" value="No" required> No</label><label class="choice"><input type="radio" name="availability" value="Limited availability" required> Limited availability</label><label class="choice"><input type="radio" name="availability" value="Not sure" required> Not sure</label></fieldset>
+<fieldset><legend>10. Would you use R2Ride when it becomes available? / R2Ride उपलब्ध भए प्रयोग गर्नुहुन्छ?</legend><label class="choice"><input type="radio" name="likelihood" value="Definitely yes" required> Definitely yes</label><label class="choice"><input type="radio" name="likelihood" value="Maybe" required> Maybe</label><label class="choice"><input type="radio" name="likelihood" value="Not sure" required> Not sure</label><label class="choice"><input type="radio" name="likelihood" value="Probably not" required> Probably not</label><label class="choice"><input type="radio" name="likelihood" value="Definitely not" required> Definitely not</label></fieldset>
+<fieldset><legend>11. How would you prefer to book a ride? / कसरी बुक गर्न चाहनुहुन्छ?</legend><label class="choice"><input type="radio" name="booking" value="Mobile app" required> Mobile app</label><label class="choice"><input type="radio" name="booking" value="Website" required> Website</label><label class="choice"><input type="radio" name="booking" value="Phone call" required> Phone call</label><label class="choice"><input type="radio" name="booking" value="WhatsApp" required> WhatsApp</label></fieldset>
+<fieldset><legend>12. How often might you use R2Ride? / कति पटक प्रयोग गर्न सक्नुहुन्छ?</legend><label class="choice"><input type="radio" name="use_frequency" value="Daily" required> Daily</label><label class="choice"><input type="radio" name="use_frequency" value="Several times a week" required> Several times a week</label><label class="choice"><input type="radio" name="use_frequency" value="Once a week" required> Once a week</label><label class="choice"><input type="radio" name="use_frequency" value="A few times a month" required> A few times a month</label><label class="choice"><input type="radio" name="use_frequency" value="Only when needed" required> Only when needed</label></fieldset>
+<fieldset><legend>13. Any suggestions for R2Ride? / R2Ride का लागि कुनै सुझाव?</legend><textarea name="suggestions" maxlength="1000" placeholder="Share your ideas (optional) / आफ्नो सुझाव लेख्नुहोस्"></textarea></fieldset>
+<button id="submit" type="submit">Submit my answers · जवाफ पठाउनुहोस्</button>
+<div id="status" class="status" role="status" aria-live="polite"></div>
+</form></main><footer>R2Ride — Move your way · Butwal, Nepal</footer>
+<script>
+const SUPABASE_URL="https://wfnaxzbrqcmrkxxjimun.supabase.co";
+const SUPABASE_KEY="sb_publishable_IXvycshU2XEQKpAXlzGlhg_I-h1zMST";
+const form=document.getElementById("survey"),button=document.getElementById("submit"),statusBox=document.getElementById("status");
+form.addEventListener("submit",async e=>{
+ e.preventDefault();
+ if(!form.reportValidity())return;
+ const fd=new FormData(form),answers={};
+ for(const [key,value] of fd.entries()){if(answers[key]===undefined)answers[key]=value;else if(Array.isArray(answers[key]))answers[key].push(value);else answers[key]=[answers[key],value];}
+ button.disabled=true;button.textContent="Sending…";
+ statusBox.className="status";statusBox.textContent="";
+ try{
+  const response=await fetch(SUPABASE_URL+"/rest/v1/passenger_survey_responses",{method:"POST",headers:{"apikey":SUPABASE_KEY,"Authorization":"Bearer "+SUPABASE_KEY,"Content-Type":"application/json","Prefer":"return=minimal"},body:JSON.stringify({location:"Butwal",answers})});
+  if(!response.ok)throw new Error("Submission failed ("+response.status+"). Please try again.");
+  form.reset();statusBox.className="status show success";statusBox.textContent="Thank you! Your answers have been received. धन्यवाद! तपाईंको जवाफ प्राप्त भयो।";
+ }catch(err){statusBox.className="status show error";statusBox.textContent=err.message||"Could not send your answers. Please check your connection and try again.";}
+ finally{button.disabled=false;button.textContent="Submit my answers · जवाफ पठाउनुहोस्";}
+});
+</script>
+</body></html>
